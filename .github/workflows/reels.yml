@@ -9,6 +9,8 @@ name: reels
 #   IG_ACCESS_TOKEN                           ← بعد إضافته يبدأ النشر على إنستغرام
 # اختياري: FEED_URL, SITE_NAME, SITE_DOMAIN, MAX_PER_RUN, STATE_KEY
 on:
+  push:
+    branches: [main]   # يعمل فوراً بعد أي تحديث للكود
   schedule:
     - cron: "*/30 * * * *"
   workflow_dispatch:
