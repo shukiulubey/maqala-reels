@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>reel</title>
+<link rel="stylesheet" href="fonts.css">
+<style>
+  :root{
+    --ink:#0E0F13; --paper:#F5F0E6; --accent:#E3B04B; --accent-ink:#17140D; --muted:rgba(245,240,230,.72);
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{width:1080px;height:1920px;background:var(--ink);overflow:hidden}
+  #stage{position:relative;width:1080px;height:1920px;overflow:hidden;background:var(--ink);color:var(--paper);
+    font-family:'IBM Plex Sans Arabic',sans-serif;-webkit-font-smoothing:antialiased}
+  .layer{position:absolute;inset:0}
+  /* background */
+  #photo,#photoBlur{position:absolute;inset:-4%;width:108%;height:108%;object-fit:cover;will-change:transform,opacity}
+  #gen{overflow:hidden}
+  #gen .glow{position:absolute;width:1400px;height:1400px;border-radius:50%;
+    background:radial-gradient(closest-side,rgba(227,176,75,.33),rgba(227,176,75,0) 70%)}
+  #gen .glow.b{background:radial-gradient(closest-side,rgba(120,140,190,.20),rgba(120,140,190,0) 70%)}
+  #gen .word{position:absolute;top:120px;right:-60px;font:700 460px/1 'Noto Naskh Arabic';white-space:nowrap;
+    color:transparent;-webkit-text-stroke:2px rgba(245,240,230,.10)}
+  #shade{background:linear-gradient(to bottom,rgba(14,15,19,.78) 0,rgba(14,15,19,.05) 15%,rgba(14,15,19,.05) 30%,
+    rgba(14,15,19,.9) 52%,rgba(14,15,19,.95) 100%)}
+  #dim{background:var(--ink)}
+  #vignette{background:radial-gradient(ellipse at 50% 45%,rgba(0,0,0,0) 55%,rgba(0,0,0,.45) 100%)}
+  #grain{opacity:.07;mix-blend-mode:overlay;background-size:240px 240px}
+  /* chrome */
+  #progress{position:absolute;top:104px;left:64px;right:64px;height:7px;display:flex;gap:10px}
+  #progress .seg{position:relative;height:100%;border-radius:4px;background:rgba(245,240,230,.22);overflow:hidden}
+  #progress .fill{position:absolute;inset:0;background:var(--paper);transform-origin:right center;transform:scaleX(0)}
+  #brand{position:absolute;top:142px;left:64px;right:64px;display:flex;align-items:center;justify-content:space-between}
+  #brand .mark{display:flex;align-items:center;gap:14px;font:700 50px/1 'Noto Naskh Arabic';color:var(--paper)}
+  #brand .dot{width:14px;height:14px;border-radius:50%;background:var(--accent);margin-top:10px}
+  #brand .cat{font:600 30px/1 'IBM Plex Sans Arabic';color:var(--muted);letter-spacing:0}
+  /* scenes */
+  .scene{position:absolute;left:96px;right:96px;top:0;display:none}
+  .kicker{display:inline-block;background:var(--accent);color:var(--accent-ink);font:800 36px/1 'Cairo';
+    padding:16px 26px 20px;border-radius:10px;margin-bottom:34px}
+  .h-hook{font:900 104px/1.24 'Cairo';color:var(--paper)}
+  .h-point{font:800 90px/1.28 'Cairo';color:var(--paper)}
+  .h-stat{font:800 72px/1.3 'Cairo';color:var(--paper)}
+  .w{display:inline-block;white-space:pre}
+  .bar{height:12px;width:240px;background:var(--accent);border-radius:6px;margin-top:38px;transform-origin:right center}
+  .sub{font:500 44px/1.55 'IBM Plex Sans Arabic';color:var(--muted);margin-top:30px;max-width:860px}
+  .idx{font:900 210px/1 'Cairo';color:transparent;-webkit-text-stroke:4px var(--accent);margin-bottom:10px;direction:ltr;text-align:right}
+  .num{font:900 250px/1.05 'Cairo';color:var(--accent);direction:ltr;text-align:right;white-space:nowrap}
+  .qmark{font:700 330px/.7 'Noto Naskh Arabic';color:var(--accent);height:170px}
+  .quote{font:700 74px/1.55 'Noto Naskh Arabic';color:var(--paper)}
+  .attr{font:600 42px/1.4 'IBM Plex Sans Arabic';color:var(--accent);margin-top:34px}
+  .outro{text-align:center;display:none;flex-direction:column;align-items:center}
+  .o-mark{display:flex;align-items:center;gap:22px;font:700 170px/1.2 'Noto Naskh Arabic';color:var(--paper)}
+  .o-mark .dot{width:34px;height:34px;border-radius:50%;background:var(--accent);margin-top:40px}
+  .o-line{width:160px;height:6px;background:var(--accent);border-radius:3px;margin:40px 0 46px}
+  .o-head{font:800 70px/1.35 'Cairo';color:var(--paper)}
+  .o-domain{margin-top:46px;font:600 46px/1 'IBM Plex Sans Arabic';color:var(--paper);direction:ltr;
+    border:3px solid var(--accent);border-radius:60px;padding:22px 44px 26px}
+  /* transition wipe */
+  #wipe{position:absolute;top:-10%;bottom:-10%;width:130%;left:-15%;display:none;
+    background:linear-gradient(to left,var(--accent) 0,var(--accent) 22px,var(--ink) 22px);transform:skewX(-10deg)}
+  /* captions */
+  #captions{position:absolute;top:1390px;left:130px;right:130px;height:260px}
+  .chunk{position:absolute;inset:0;display:none;flex-wrap:wrap;justify-content:center;align-content:flex-start;gap:6px 16px}
+  .cw{font:700 62px/1.45 'IBM Plex Sans Arabic';color:rgba(245,240,230,.42);padding:0 14px 6px;border-radius:14px}
+  .cw.said{color:var(--paper)}
+  .cw.now{color:var(--accent-ink);background:var(--accent)}
+</style>
+</head>
+<body>
+<div id="stage">
+  <div class="layer" id="bg">
+    <img id="photo" alt=""><img id="photoBlur" alt="">
+    <div class="layer" id="gen"><div class="glow a"></div><div class="glow b"></div><div class="word"></div></div>
+  </div>
+  <div class="layer" id="dim"></div>
+  <div class="layer" id="shade"></div>
+  <div class="layer" id="vignette"></div>
+  <div class="layer" id="grain"></div>
+  <div id="progress"></div>
+  <div id="brand"><div class="mark"><span class="name"></span><span class="dot"></span></div><div class="cat"></div></div>
+  <div class="layer" id="scenes"></div>
+  <div id="captions"></div>
+  <div id="wipe"></div>
+</div>
+<script>
+(() => {
+  const $ = (s, el = document) => el.querySelector(s);
+  const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+  const lerp = (a, b, k) => a + (b - a) * k;
+  const easeOut = k => 1 - Math.pow(1 - clamp(k), 3);
+  const easeInOut = k => { k = clamp(k); return k < .5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2; };
+  const easeBack = k => { k = clamp(k); const c = 1.4; return 1 + (c + 1) * Math.pow(k - 1, 3) + c * Math.pow(k - 1, 2); };
+  const AR = '٠١٢٣٤٥٦٧٨٩';
+  let D, digitsArabic = false, els = [], chunks = [], segs = [];
+  const fmtDigits = s => digitsArabic ? String(s).replace(/\d/g, d => AR[d]) : String(s);
+  const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+  const words = (s, cls = 'w') => String(s || '').trim().split(/\s+/).map(w => `<span class="${cls}">${esc(fmtDigits(w))}</span>`).join(' ');
+
+  function grainTile() {
+    const svg = `<svg xmlns='http://www.w3.org/2000/svg' width='240' height='240'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 1 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>`;
+    return `url("data:image/svg+xml;utf8,${svg}")`;
+  }
+
+  function buildScene(s, i, pointNo) {
+    const el = document.createElement('div');
+    el.className = 'scene';
+    if (s.type === 'hook') {
+      el.style.top = D.image ? '700px' : '620px';
+      el.innerHTML = (D.category ? `<div class="kicker">${esc(D.category)}</div>` : '') +
+        `<div class="h-hook">${words(s.headline)}</div><div class="bar"></div>` +
+        (s.sub ? `<div class="sub">${esc(fmtDigits(s.sub))}</div>` : '');
+    } else if (s.type === 'stat') {
+      el.style.top = '560px';
+      el.innerHTML = `<div class="num"></div><div class="h-stat">${words(s.headline)}</div>` +
+        (s.sub ? `<div class="sub">${esc(fmtDigits(s.sub))}</div>` : '');
+      const m = String(s.number || '').match(/^(.*?)([\d][\d.,]*)(.*)$/);
+      el._num = m ? { pre: m[1], val: parseFloat(m[2].replace(/,/g, '')), dec: (m[2].split('.')[1] || '').length, post: m[3], comma: m[2].includes(',') } : null;
+      el._raw = s.number || '';
+    } else if (s.type === 'quote') {
+      el.style.top = '520px';
+      el.innerHTML = `<div class="qmark">”</div><div class="quote">${words(s.headline)}</div>` +
+        (s.attribution ? `<div class="attr">— ${esc(s.attribution)}</div>` : '');
+    } else if (s.type === 'outro') {
+      el.className = 'scene outro';
+      el.style.top = '600px';
+      el.innerHTML = `<div class="o-mark"><span>${esc(D.brand.name)}</span><span class="dot"></span></div><div class="o-line"></div>` +
+        `<div class="o-head">${words(s.headline)}</div><div class="o-domain">${esc(D.brand.domain)}</div>`;
+    } else { // point
+      el.style.top = '540px';
+      el.innerHTML = `<div class="idx">${fmtDigits(String(pointNo).padStart(2, '0'))}</div><div class="h-point">${words(s.headline)}</div>` +
+        (s.sub ? `<div class="sub">${esc(fmtDigits(s.sub))}</div>` : '');
+    }
+    $('#scenes').appendChild(el);
+    return el;
+  }
+
+  window.init = async (data) => {
+    D = data;
+    digitsArabic = (D.brand.digits || 'latin') === 'arabic';
+    const r = document.documentElement.style;
+    for (const k of ['ink', 'paper', 'accent', 'accent-ink']) if (D.brand[k]) r.setProperty('--' + k, D.brand[k]);
+    $('#brand .name').textContent = D.brand.name;
+    $('#brand .cat').textContent = D.category || '';
+    $('#gen .word').textContent = D.brand.name;
+    $('#grain').style.backgroundImage = grainTile();
+    if (D.image) {
+      $('#photo').src = D.image; $('#photoBlur').src = D.imageBlur || D.image;
+      $('#gen').style.display = 'none';
+      await Promise.all([$('#photo').decode(), $('#photoBlur').decode()]).catch(() => {});
+    } else {
+      $('#photo').style.display = $('#photoBlur').style.display = 'none';
+    }
+    let p = 0;
+    els = D.scenes.map((s, i) => buildScene(s, i, (s.type === 'point') ? ++p : p));
+    const prog = $('#progress');
+    segs = D.scenes.map(s => {
+      const seg = document.createElement('div'); seg.className = 'seg';
+      seg.style.flex = String(s.end - s.start); seg.innerHTML = '<div class="fill"></div>';
+      prog.appendChild(seg); return seg.firstChild;
+    });
+    const cap = $('#captions');
+    chunks = D.captions.map(c => {
+      const el = document.createElement('div'); el.className = 'chunk';
+      el.innerHTML = c.words.map(w => `<span class="cw">${esc(fmtDigits(w.w))}</span>`).join('');
+      cap.appendChild(el);
+      return { el, c, spans: [...el.children] };
+    });
+    await document.fonts.ready;
+    await Promise.all(["900 100px Cairo", "800 100px Cairo", "700 60px 'IBM Plex Sans Arabic'", "500 40px 'IBM Plex Sans Arabic'",
+      "700 60px 'Noto Naskh Arabic'"].map(f => document.fonts.load(f, 'المقالة 123')));
+    return true;
+  };
+
+  function animScene(el, s, local, dur) {
+    // the first scene starts already half-revealed, so frame 0 (the default cover) shows the title
+    if (s === D.scenes[0]) local += .45;
+    const inK = easeOut(local / .55), out = clamp((local - (dur - .3)) / .3);
+    el.style.opacity = String((1 - easeInOut(out)));
+    el.style.transform = `translateY(${lerp(0, -40, easeInOut(out))}px)`;
+    const ws = el.querySelectorAll('.w');
+    ws.forEach((w, j) => {
+      const k = easeOut((local - .08 - j * .065) / .42);
+      w.style.opacity = String(k);
+      w.style.transform = `translateY(${lerp(34, 0, k)}px)`;
+    });
+    const kick = $('.kicker', el);
+    if (kick) { const k = easeBack(local / .45); kick.style.transform = `scale(${lerp(.6, 1, k)})`; kick.style.opacity = String(clamp(local / .2)); }
+    const bar = $('.bar', el);
+    if (bar) bar.style.transform = `scaleX(${easeOut((local - .25 - ws.length * .065) / .5)})`;
+    const sub = $('.sub', el);
+    if (sub) { const k = easeOut((local - .35 - ws.length * .065) / .5); sub.style.opacity = String(k); sub.style.transform = `translateY(${lerp(24, 0, k)}px)`; }
+    const idx = $('.idx', el);
+    if (idx) { idx.style.opacity = String(inK); idx.style.transform = `translateX(${lerp(-80, 0, inK)}px)`; }
+    const num = $('.num', el);
+    if (num) {
+      const k = easeOut(local / 1.1), n = el._num;
+      let txt = el._raw;
+      if (n) {
+        let v = (n.val * k).toFixed(n.dec);
+        if (n.comma) v = Number(v).toLocaleString('en-US', { minimumFractionDigits: n.dec, maximumFractionDigits: n.dec });
+        txt = n.pre + v + n.post;
+      }
+      num.textContent = fmtDigits(txt);
+      num.style.transform = `scale(${lerp(.86, 1, easeBack(local / .6))})`;
+      num.style.transformOrigin = 'right center';
+      num.style.opacity = String(clamp(local / .2));
+    }
+    const qm = $('.qmark', el);
+    if (qm) { const k = easeBack(local / .5); qm.style.transform = `scale(${lerp(.4, 1, k)})`; qm.style.opacity = String(clamp(local / .25)); }
+    const attr = $('.attr', el);
+    if (attr) attr.style.opacity = String(easeOut((local - .3 - ws.length * .065) / .4));
+    if (s.type === 'outro') {
+      const m = $('.o-mark', el), l = $('.o-line', el), d = $('.o-domain', el);
+      const k1 = easeBack(local / .6);
+      m.style.transform = `scale(${lerp(.7, 1, k1)})`; m.style.opacity = String(clamp(local / .3));
+      l.style.transform = `scaleX(${easeOut((local - .3) / .5)})`;
+      const k3 = easeOut((local - .7) / .5);
+      d.style.opacity = String(k3); d.style.transform = `translateY(${lerp(30, 0, k3)}px)`;
+      el.style.opacity = '1'; el.style.transform = 'none';
+    }
+  }
+
+  window.renderAt = (t) => {
+    const S = D.scenes, T = D.duration;
+    let cur = S.findIndex(s => t >= s.start && t < s.end);
+    if (cur < 0) cur = t < S[0].start ? 0 : S.length - 1;
+    const s = S[cur], local = t - s.start, dur = s.end - s.start;
+    // background
+    const life = t / T;
+    const ph = $('#photo'), pb = $('#photoBlur');
+    const isHook = s.type === 'hook', isOutro = s.type === 'outro';
+    if (D.image) {
+      const sc = lerp(1.0, 1.12, life), tx = Math.sin(t * .18) * 14, ty = lerp(0, -40, life);
+      ph.style.transform = pb.style.transform = `translate(${tx}px,${ty}px) scale(${sc})`;
+      // sharp photo on the hook, blurred and dim behind the body
+      const sharp = isHook ? 1 - easeInOut((local - (dur - .35)) / .35) : 0;
+      ph.style.opacity = String(sharp);
+      pb.style.opacity = String(1 - sharp);  // the blurred copy sits on top of the sharp one
+      $('#dim').style.opacity = String(isHook ? lerp(.55, .0, sharp) : isOutro ? .72 : .6);
+    } else {
+      $('#dim').style.opacity = '0';
+      const a = $('#gen .a'), b = $('#gen .b'), w = $('#gen .word');
+      a.style.transform = `translate(${-300 + Math.sin(t * .23) * 160}px,${-350 + Math.cos(t * .17) * 120}px)`;
+      b.style.transform = `translate(${300 + Math.cos(t * .19) * 180}px,${900 + Math.sin(t * .21) * 140}px)`;
+      w.style.transform = `translateX(${lerp(0, 380, life)}px)`;
+    }
+    $('#grain').style.backgroundPosition = `${(Math.floor(t * 24) * 73) % 240}px ${(Math.floor(t * 24) * 131) % 240}px`;
+    // progress
+    segs.forEach((f, i) => { const sc = S[i]; f.style.transform = `scaleX(${clamp((t - sc.start) / (sc.end - sc.start))})`; });
+    $('#brand').style.opacity = String(isOutro ? 1 - easeOut(local / .4) : 1);
+    // scenes
+    els.forEach((el, i) => {
+      if (i !== cur) { el.style.display = 'none'; return; }
+      el.style.display = S[i].type === 'outro' ? 'flex' : 'block';
+      animScene(el, S[i], local, dur);
+    });
+    // wipe between scenes (centred on each boundary)
+    const wipe = $('#wipe');
+    let shown = false;
+    for (let i = 1; i < S.length; i++) {
+      const k = (t - (S[i].start - .2)) / .4;
+      if (k > 0 && k < 1) {
+        wipe.style.display = 'block';
+        wipe.style.transform = `translateX(${lerp(115, -115, easeInOut(k))}%) skewX(-10deg)`;
+        shown = true; break;
+      }
+    }
+    if (!shown) wipe.style.display = 'none';
+    // captions
+    let active = null;
+    for (const ch of chunks) {
+      const on = t >= ch.c.t0 && t < ch.c.t1;
+      ch.el.style.display = on ? 'flex' : 'none';
+      if (on) active = ch;
+    }
+    if (active) {
+      const k = easeBack((t - active.c.t0) / .16);
+      active.el.style.transform = `scale(${lerp(.9, 1, k)})`;
+      const ws = active.c.words;
+      let now = -1;
+      ws.forEach((w, j) => { if (t >= w.t0) now = j; });
+      if (now === ws.length - 1 && t > ws[now].t1 + .15) now = ws.length;  // pause after the last word
+      ws.forEach((w, j) => { active.spans[j].className = 'cw' + (j === now ? ' now' : j < now ? ' said' : ''); });
+    }
+    $('#captions').style.opacity = isOutro ? String(1 - easeOut((local - (s.speech_end - s.start)) / .3)) : '1';
+  };
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,211 @@
+#!/usr/bin/env python3
+"""المقالة → ريلز: من كل مقالة جديدة، فيديو عمودي أقل من 60 ثانية على يوتيوب وإنستغرام.
+
+  python reel.py poll                      # check the RSS feed and process new articles (run by the timer)
+  python reel.py poll --mark-existing      # first run: mark every article already in the feed as done
+  python reel.py make URL [--no-publish] [--no-voice]
+  python reel.py retry                     # retry failed / half-published jobs
+  python reel.py lesson "ملاحظة"            # add a rule to style/LESSONS.md (the improvement loop)
+  python reel.py cleanup --days 7          # delete old work folders
+"""
+from __future__ import annotations
+
+import argparse
+import datetime as dt
+import fcntl
+import hashlib
+import json
+import shutil
+import sys
+import time
+import traceback
+from pathlib import Path
+
+from maqala import fetch, notify, render, scriptgen, state, tts
+from maqala.config import ROOT, settings
+
+MAX_ATTEMPTS = 3
+
+
+def job_dir(url: str) -> Path:
+    d = settings.work_dir / hashlib.sha1(url.encode()).hexdigest()[:12]
+    d.mkdir(parents=True, exist_ok=True)
+    return d
+
+
+def log(*a):
+    print(time.strftime("%H:%M:%S"), *a, flush=True)
+
+
+# ---------------- steps ----------------
+
+def build_video(url: str, *, voice: bool = True, script_file: str | None = None) -> Path:
+    work = job_dir(url)
+    log("fetch", url)
+    article = fetch.fetch_article(url, work)
+    (work / "article.json").write_text(json.dumps(article, ensure_ascii=False, indent=1), encoding="utf-8")
+
+    if script_file:
+        script = json.loads(Path(script_file).read_text(encoding="utf-8"))
+    elif (work / "script.json").exists():
+        script = json.loads((work / "script.json").read_text(encoding="utf-8"))
+    else:
+        log("script")
+        script = scriptgen.generate(article)
+        (work / "script.json").write_text(json.dumps(script, ensure_ascii=False, indent=1), encoding="utf-8")
+    narr = [s["narration"] for s in script["scenes"]]
+    engine = "edge" if voice else "silent"
+
+    log("voice", engine)
+    try:
+        track = tts.voice_track(narr, work, voice=settings.tts_voice, rate=settings.tts_rate,
+                                max_seconds=settings.max_seconds, engine=engine, piper_model=settings.piper_model)
+    except tts.TooLong:
+        log("too long, asking for a shorter script")
+        script = scriptgen.generate(article, "السكربت السابق كان أطول من 60 ثانية. اكتبه في 100 كلمة كحد أقصى.")
+        track = tts.voice_track([s["narration"] for s in script["scenes"]], work, voice=settings.tts_voice,
+                                rate=settings.tts_rate, max_seconds=settings.max_seconds, engine=engine,
+                                piper_model=settings.piper_model)
+    (work / "script.json").write_text(json.dumps(script, ensure_ascii=False, indent=1), encoding="utf-8")
+
+    data = render.build_data(script, track, article, work)
+    (work / "data.json").write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+    log(f"render {data['duration']:.1f}s")
+    out = (work / "reel.mp4").resolve()
+    info = render.render(data, track["audio"] if voice else None, out, music_seed=url)
+    (work / "render.json").write_text(json.dumps({**info, "voice": track["engine"]}), encoding="utf-8")
+    return work
+
+
+def publish(url: str, work: Path) -> str:
+    """Publish to every enabled platform not done yet. Returns the new status."""
+    row = state.get(url)
+    script = json.loads((work / "script.json").read_text(encoding="utf-8"))
+    video, cover = str(work / "reel.mp4"), str(work / "cover.jpg")
+    links, errors = [], []
+
+    if settings.publish_youtube and not (row and row["youtube_id"]):
+        try:
+            from maqala import publish_youtube
+            yt = publish_youtube.upload(video, script, url)
+            state.upsert(url, youtube_id=yt)
+            links.append(f"YouTube: https://youtube.com/shorts/{yt}")
+        except Exception as e:  # noqa: BLE001
+            errors.append(f"YouTube: {e}")
+    if settings.publish_instagram and not (row and row["ig_media_id"]):
+        try:
+            from maqala import publish_instagram
+            media_id, permalink = publish_instagram.publish(video, cover, script)
+            state.upsert(url, ig_media_id=media_id)
+            links.append(f"Instagram: {permalink or media_id}")
+        except Exception as e:  # noqa: BLE001
+            errors.append(f"Instagram: {e}")
+
+    status = "partial" if errors else "published"
+    state.upsert(url, status=status, error="\n".join(errors) or None)
+    title = script.get("cover_title", "")
+    report = f"🎬 {title}\n{url}\n" + "\n".join(links) + ("\n⚠️ " + "\n⚠️ ".join(errors) if errors else "")
+    notify.send(report, video if not errors else None)
+    log(status, *links, *errors)
+    return status
+
+
+def process(url: str, title: str = "", *, voice: bool = True, do_publish: bool = True, script_file: str | None = None):
+    state.upsert(url, title=title, status="pending")
+    attempts = state.bump_attempts(url)
+    try:
+        work = build_video(url, voice=voice, script_file=script_file)
+        if do_publish:
+            state.upsert(url, status="rendered", video=str(work / "reel.mp4"), error=None)
+            publish(url, work)
+        else:
+            state.upsert(url, status="preview", video=str(work / "reel.mp4"), error=None)
+            log("preview ready (not published):", work / "reel.mp4")
+            notify.send(f"👀 معاينة (لم تُنشر)\n{url}", str(work / "reel.mp4"))
+    except Exception as e:  # noqa: BLE001
+        err = f"{type(e).__name__}: {e}"
+        state.upsert(url, status="failed", error=err[:2000])
+        log("FAILED", url, err)
+        traceback.print_exc()
+        if attempts >= MAX_ATTEMPTS:
+            notify.send(f"❌ تعذّر إنتاج ريلز بعد {attempts} محاولات\n{url}\n{err[:600]}")
+
+
+# ---------------- commands ----------------
+
+def cmd_poll(args):
+    if not settings.feed_url:
+        sys.exit("FEED_URL is not set in .env")
+    items = fetch.feed_items(settings.feed_url)
+    first_run = not state.by_status("seen", "pending", "rendered", "preview", "published", "partial", "failed", "skipped")
+    if args.mark_existing or first_run:
+        for it in items:
+            if not state.get(it["url"]):
+                state.upsert(it["url"], title=it["title"], status="seen")
+        log(f"marked {len(items)} existing articles as seen; new ones from now on will be made into reels")
+        return
+    new = [it for it in items if not state.get(it["url"])]
+    for it in reversed(new[: settings.max_per_run]):  # oldest of the newest first
+        process(it["url"], it["title"])
+    for it in new[settings.max_per_run:]:
+        log("queued for next run:", it["url"])
+    cmd_retry(args, quiet=True)
+
+
+def cmd_retry(args, quiet=False):
+    for row in state.by_status("partial", "rendered"):
+        work = Path(row["video"]).parent if row["video"] else None
+        if work and (work / "reel.mp4").exists() and (work / "script.json").exists():
+            publish(row["url"], work)
+    for row in state.by_status("failed"):
+        # wait at least 20 minutes between attempts (the timer runs every 10)
+        if row["attempts"] < MAX_ATTEMPTS and time.time() - row["updated"] > 20 * 60:
+            process(row["url"], row["title"] or "")
+    if not quiet:
+        log("retry done")
+
+
+def cmd_make(args):
+    process(args.url, voice=not args.no_voice, do_publish=not args.no_publish and not args.no_voice,
+            script_file=args.script)
+
+
+def cmd_lesson(args):
+    path = ROOT / "style" / "LESSONS.md"
+    with path.open("a", encoding="utf-8") as f:
+        f.write(f"- ({dt.date.today().isoformat()}) {args.text.strip()}\n")
+    log("added to", path)
+
+
+def cmd_cleanup(args):
+    limit = time.time() - args.days * 86400
+    for d in settings.work_dir.iterdir():
+        if d.is_dir() and d.stat().st_mtime < limit:
+            shutil.rmtree(d, ignore_errors=True)
+            log("removed", d.name)
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = p.add_subparsers(dest="cmd", required=True)
+    s = sub.add_parser("poll"); s.add_argument("--mark-existing", action="store_true"); s.set_defaults(fn=cmd_poll)
+    s = sub.add_parser("make"); s.add_argument("url"); s.add_argument("--no-publish", action="store_true")
+    s.add_argument("--no-voice", action="store_true", help="silent preview, never published")
+    s.add_argument("--script", help="use this script.json instead of generating one"); s.set_defaults(fn=cmd_make)
+    s = sub.add_parser("retry"); s.set_defaults(fn=cmd_retry)
+    s = sub.add_parser("lesson"); s.add_argument("text"); s.set_defaults(fn=cmd_lesson)
+    s = sub.add_parser("cleanup"); s.add_argument("--days", type=int, default=7); s.set_defaults(fn=cmd_cleanup)
+    args = p.parse_args()
+
+    if args.cmd in ("poll", "make", "retry"):
+        lock = open(settings.data_dir / "run.lock", "w")
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            log("another run is in progress; exiting")
+            return
+    args.fn(args)
+
+
+if __name__ == "__main__":
+    main()

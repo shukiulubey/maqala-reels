@@ -1,0 +1,13 @@
+[Unit]
+Description=Almaqala reels: turn new articles into Shorts/Reels
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=reels
+WorkingDirectory=/opt/maqala-reels
+ExecStart=/opt/maqala-reels/.venv/bin/python reel.py poll
+ExecStartPost=/opt/maqala-reels/.venv/bin/python reel.py cleanup --days 7
+Environment=PATH=/home/reels/.local/bin:/opt/maqala-reels/.venv/bin:/usr/local/bin:/usr/bin:/bin
+TimeoutStartSec=3600
+Nice=5

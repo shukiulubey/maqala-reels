@@ -1,0 +1,32 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["mood", "category", "cover_title", "scenes", "youtube_title", "youtube_description", "instagram_caption", "hashtags"],
+  "properties": {
+    "mood": {"type": "string", "enum": ["calm", "neutral", "energetic", "somber"]},
+    "category": {"type": "string", "description": "تصنيف قصير من كلمة أو كلمتين"},
+    "cover_title": {"type": "string", "description": "عنوان الغلاف، 3 إلى 6 كلمات"},
+    "scenes": {
+      "type": "array",
+      "minItems": 4,
+      "maxItems": 7,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["type", "narration", "headline"],
+        "properties": {
+          "type": {"type": "string", "enum": ["hook", "point", "stat", "quote", "outro"]},
+          "narration": {"type": "string", "description": "ما يقوله الصوت في هذا المشهد"},
+          "headline": {"type": "string", "description": "النص الكبير على الشاشة، 6 كلمات كحد أقصى"},
+          "sub": {"type": "string", "description": "سطر توضيحي صغير، 12 كلمة كحد أقصى"},
+          "number": {"type": "string", "description": "لمشهد stat فقط: الرقم بأرقام، مع لاحقة قصيرة إن لزم مثل %"},
+          "attribution": {"type": "string", "description": "لمشهد quote فقط: صاحب القول"}
+        }
+      }
+    },
+    "youtube_title": {"type": "string", "description": "عنوان يوتيوب أقل من 90 حرفاً"},
+    "youtube_description": {"type": "string"},
+    "instagram_caption": {"type": "string"},
+    "hashtags": {"type": "array", "minItems": 3, "maxItems": 8, "items": {"type": "string"}}
+  }
+}

@@ -1,0 +1,160 @@
+"""Free Arabic voice-over with per-word timings (for synced captions).
+
+1. edge-tts (free, natural Arabic voices, gives exact word timings). It uses the
+   read-aloud service behind Microsoft Edge: unofficial, so it can stop working one day.
+2. Piper (offline, free) if PIPER_MODEL is set: word timings are estimated.
+3. "silent": no voice, timings estimated. Only for previews; never published.
+"""
+from __future__ import annotations
+
+import asyncio
+import re
+import shutil
+import subprocess
+from pathlib import Path
+
+SR = 48000            # sample rate of the final voice track
+LEAD_IN = 0.30        # silence before the first word
+GAP = 0.22            # silence between scenes
+TAIL = 1.2            # hold after the last word, for the outro
+TASHKEEL = re.compile(r"[ً-ْٰ]")
+
+
+class TooLong(RuntimeError):
+    pass
+
+
+def display_word(w: str) -> str:
+    return TASHKEEL.sub("", w).strip()
+
+
+def _decode_to_pcm(src: Path) -> bytes:
+    """Any audio file -> raw mono s16le at SR."""
+    return subprocess.run(
+        ["ffmpeg", "-v", "error", "-i", str(src), "-ac", "1", "-ar", str(SR), "-f", "s16le", "-"],
+        check=True, capture_output=True,
+    ).stdout
+
+
+def _seconds(pcm: bytes) -> float:
+    return len(pcm) / 2 / SR
+
+
+def _silence(seconds: float) -> bytes:
+    return b"\x00\x00" * int(round(seconds * SR))
+
+
+def _estimate_words(text: str, start: float, end: float) -> list[dict]:
+    words = [w for w in text.split() if display_word(w)]
+    if not words:
+        return []
+    weights = [len(display_word(w)) + 2 for w in words]
+    total, span, t = sum(weights), max(end - start, 0.1), start
+    out = []
+    for w, k in zip(words, weights):
+        d = span * k / total
+        out.append({"t0": round(t, 3), "t1": round(t + d, 3), "w": display_word(w)})
+        t += d
+    return out
+
+
+# ---------- engines ----------
+
+async def _edge_one(text: str, voice: str, rate: str, mp3: Path) -> list[dict]:
+    import edge_tts
+
+    comm = edge_tts.Communicate(text, voice, rate=rate, boundary="WordBoundary")
+    words, audio = [], bytearray()
+    async for chunk in comm.stream():
+        if chunk["type"] == "audio":
+            audio.extend(chunk["data"])
+        elif chunk["type"] == "WordBoundary":
+            t0 = chunk["offset"] / 1e7
+            words.append({"t0": t0, "t1": t0 + chunk["duration"] / 1e7, "w": display_word(chunk["text"])})
+    if not audio:
+        raise RuntimeError("edge-tts returned no audio")
+    mp3.write_bytes(bytes(audio))
+    return [w for w in words if w["w"]]
+
+
+def _edge(texts: list[str], voice: str, rate: str, work: Path):
+    out = []
+    for i, text in enumerate(texts):
+        mp3 = work / f"voice_{i}.mp3"
+        words = asyncio.run(_edge_one(text, voice, rate, mp3))
+        out.append((_decode_to_pcm(mp3), words))
+    return out
+
+
+def _piper(texts: list[str], model: str, rate_pct: int, work: Path):
+    exe = shutil.which("piper")
+    if not exe:
+        raise RuntimeError("piper is not installed")
+    out = []
+    for i, text in enumerate(texts):
+        wav = work / f"voice_{i}.wav"
+        length_scale = str(round(1 / (1 + rate_pct / 100), 3))
+        subprocess.run([exe, "--model", model, "--length_scale", length_scale, "--output_file", str(wav)],
+                       input=text.encode(), check=True, capture_output=True)
+        pcm = _decode_to_pcm(wav)
+        out.append((pcm, _estimate_words(text, 0.05, _seconds(pcm) - 0.05)))
+    return out
+
+
+def _silent(texts: list[str]):
+    out = []
+    for text in texts:
+        secs = 0.42 * len(text.split()) + 0.2
+        out.append((_silence(secs), _estimate_words(text, 0.0, secs)))
+    return out
+
+
+# ---------- public ----------
+
+def _assemble(parts, work: Path) -> dict:
+    pcm, t, scenes = bytearray(_silence(LEAD_IN)), LEAD_IN, []
+    for i, (chunk, words) in enumerate(parts):
+        start = t
+        pcm += chunk
+        t += _seconds(chunk)
+        scenes.append({"start": round(start, 3), "speech_end": round(t, 3),
+                       "words": [{"t0": round(start + w["t0"], 3), "t1": round(start + w["t1"], 3), "w": w["w"]}
+                                 for w in words]})
+        gap = TAIL if i == len(parts) - 1 else GAP
+        pcm += _silence(gap)
+        t += gap
+    for i, s in enumerate(scenes):  # each scene lasts until the next one starts
+        s["end"] = scenes[i + 1]["start"] if i + 1 < len(scenes) else round(t, 3)
+    wav = work / "voice.wav"
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "s16le", "-ar", str(SR), "-ac", "1", "-i", "-", str(wav)],
+                   input=bytes(pcm), check=True)
+    return {"audio": str(wav), "duration": round(t, 3), "scenes": scenes}
+
+
+def voice_track(narrations: list[str], work: Path, *, voice: str, rate: str,
+                max_seconds: float, engine: str = "edge", piper_model: str = "") -> dict:
+    """Synthesize every scene; speed up (up to +22%) if the total runs over max_seconds."""
+    rate_pct = int(rate.replace("%", "") or 0)
+    for _ in range(4):
+        if engine == "edge":
+            try:
+                parts = _edge(narrations, voice, f"{rate_pct:+d}%", work)
+            except Exception:
+                if not piper_model:
+                    raise
+                engine = "piper"
+                continue
+        elif engine == "piper":
+            parts = _piper(narrations, piper_model, rate_pct, work)
+        else:
+            parts = _silent(narrations)
+        track = _assemble(parts, work)
+        track["engine"] = engine
+        if track["duration"] <= max_seconds:
+            return track
+        need = track["duration"] / max_seconds
+        new_rate = int((1 + rate_pct / 100) * need * 100 - 100) + 2
+        if new_rate > 22 or engine == "silent":
+            break
+        rate_pct = new_rate
+    raise TooLong(f"voice-over is {track['duration']:.1f}s, over {max_seconds}s even when sped up")
