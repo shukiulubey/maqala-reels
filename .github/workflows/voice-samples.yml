@@ -1,0 +1,46 @@
+name: voice-samples
+
+# يرسل عينات أصوات مرقّمة إلى تلغرام لتختار منها. يعمل عند تعديل أداة العينات، أو يدوياً من Actions.
+on:
+  push:
+    branches: [main]
+    paths:
+      - tools/voice_samples.py
+      - .github/workflows/voice-samples.yml
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+env:
+  FEED_URL: ${{ secrets.FEED_URL || 'https://elmakale.net.sy/feed' }}
+  TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+  TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+
+jobs:
+  edge:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -q -r requirements.txt
+      - run: python tools/voice_samples.py edge
+
+  chatterbox:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install (CPU-only torch keeps the download small)
+        run: |
+          pip install -q torch==2.6.0 torchaudio==2.6.0 --index-url https://download.pytorch.org/whl/cpu
+          pip install -q chatterbox-tts==0.1.7 -r requirements.txt
+      - run: python tools/voice_samples.py chatterbox
