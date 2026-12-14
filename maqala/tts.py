@@ -3,7 +3,9 @@
 1. edge-tts (free, natural Arabic voices, gives exact word timings). It uses the
    read-aloud service behind Microsoft Edge: unofficial, so it can stop working one day.
 2. Piper (offline, free) if PIPER_MODEL is set: word timings are estimated.
-3. "silent": no voice, timings estimated. Only for previews; never published.
+3. Chatterbox (open source, MIT): clones the voice in a short reference recording.
+   Runs on CPU; word timings are estimated per scene. Falls back to edge-tts.
+4. "silent": no voice, timings estimated. Only for previews; never published.
 """
 from __future__ import annotations
 
@@ -101,6 +103,45 @@ def _piper(texts: list[str], model: str, rate_pct: int, work: Path):
     return out
 
 
+_CB_MODEL = None
+_CB_CACHE: dict[tuple[int, str], Path] = {}
+TRIM = ("silenceremove=start_periods=1:start_threshold=-45dB:start_silence=0.05,areverse,"
+        "silenceremove=start_periods=1:start_threshold=-45dB:start_silence=0.08,areverse")
+# light "broadcast" polish on the final voice track
+MASTER = ("highpass=f=70,equalizer=f=180:t=q:w=1:g=2,equalizer=f=3500:t=q:w=1.2:g=2.5,"
+          "acompressor=threshold=-20dB:ratio=3:attack=10:release=120,loudnorm=I=-16:TP=-1.5")
+
+
+def _chatterbox(texts: list[str], rate_pct: int, work: Path):
+    """Each scene is generated once; a later speed-up only re-times the cached audio."""
+    global _CB_MODEL
+    from .config import settings
+    if not settings.voice_ref.exists():
+        raise RuntimeError(f"voice reference missing: {settings.voice_ref}")
+    if _CB_MODEL is None:
+        import torch
+        from chatterbox.mtl_tts import ChatterboxMultilingualTTS
+        torch.set_num_threads(max(1, torch.get_num_threads()))
+        _CB_MODEL = ChatterboxMultilingualTTS.from_pretrained(device="cpu")
+    import torchaudio as ta
+    out = []
+    for i, text in enumerate(texts):
+        raw = _CB_CACHE.get((i, text))
+        if raw is None:
+            wav = _CB_MODEL.generate(text, language_id="ar", audio_prompt_path=str(settings.voice_ref),
+                                     exaggeration=settings.cb_exaggeration, cfg_weight=settings.cb_cfg,
+                                     temperature=settings.cb_temperature)
+            raw = work / f"voice_{i}.raw.wav"
+            ta.save(str(raw), wav, _CB_MODEL.sr)
+            _CB_CACHE[(i, text)] = raw
+        af = TRIM + (f",atempo={1 + rate_pct / 100:.3f}" if rate_pct > 0 else "")
+        fixed = work / f"voice_{i}.wav"
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(raw), "-af", af, str(fixed)], check=True)
+        pcm = _decode_to_pcm(fixed)
+        out.append((pcm, _estimate_words(text, 0.03, _seconds(pcm) - 0.03)))
+    return out
+
+
 def _silent(texts: list[str]):
     out = []
     for text in texts:
@@ -136,7 +177,14 @@ def voice_track(narrations: list[str], work: Path, *, voice: str, rate: str,
     """Synthesize every scene; speed up (up to +22%) if the total runs over max_seconds."""
     rate_pct = int(rate.replace("%", "") or 0)
     for _ in range(4):
-        if engine == "edge":
+        if engine == "chatterbox":
+            try:
+                parts = _chatterbox(narrations, rate_pct, work)
+            except Exception as e:  # noqa: BLE001
+                print("chatterbox failed, falling back to edge-tts:", e)
+                engine = "edge"
+                continue
+        elif engine == "edge":
             try:
                 parts = _edge(narrations, voice, f"{rate_pct:+d}%", work)
             except Exception:
@@ -150,6 +198,12 @@ def voice_track(narrations: list[str], work: Path, *, voice: str, rate: str,
             parts = _silent(narrations)
         track = _assemble(parts, work)
         track["engine"] = engine
+        if engine == "chatterbox":
+            wav = Path(track["audio"])
+            mastered = wav.with_name("voice_master.wav")
+            subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(wav), "-af", MASTER, "-ar", str(SR), str(mastered)],
+                           check=True)
+            mastered.replace(wav)
         if track["duration"] <= max_seconds:
             return track
         need = track["duration"] / max_seconds

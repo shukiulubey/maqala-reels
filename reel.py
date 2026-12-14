@@ -54,7 +54,7 @@ def build_video(url: str, *, voice: bool = True, script_file: str | None = None)
         script = scriptgen.generate(article)
         (work / "script.json").write_text(json.dumps(script, ensure_ascii=False, indent=1), encoding="utf-8")
     narr = [s["narration"] for s in script["scenes"]]
-    engine = "edge" if voice else "silent"
+    engine = settings.tts_engine if voice else "silent"
 
     log("voice", engine)
     try:
@@ -121,7 +121,11 @@ def process(url: str, title: str = "", *, voice: bool = True, do_publish: bool =
         else:
             state.upsert(url, status="preview", video=str(work / "reel.mp4"), error=None)
             log("preview ready (not published):", work / "reel.mp4")
-            notify.send(f"👀 معاينة (لم تُنشر)\n{url}", str(work / "reel.mp4"))
+            try:
+                engine = json.loads((work / "render.json").read_text(encoding="utf-8")).get("voice", "")
+            except Exception:  # noqa: BLE001
+                engine = ""
+            notify.send(f"👀 معاينة (لم تُنشر) — الصوت: {engine}\n{url}", str(work / "reel.mp4"))
     except Exception as e:  # noqa: BLE001
         err = f"{type(e).__name__}: {e}"
         state.upsert(url, status="failed", error=err[:2000])

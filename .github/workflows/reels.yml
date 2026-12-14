@@ -30,7 +30,7 @@ permissions:
 jobs:
   run:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 75
     env:
       STATE_KEY: ${{ secrets.STATE_KEY || secrets.TELEGRAM_BOT_TOKEN }}
     steps:
@@ -98,11 +98,18 @@ jobs:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ hashFiles('app/requirements.txt') }}
 
-      - name: Install ffmpeg, Python deps and Chromium
+      - name: Cache the voice model
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/huggingface
+          key: hf-chatterbox-mtl-v2
+
+      - name: Install ffmpeg, Python deps, voice model runtime and Chromium
         working-directory: app
         run: |
           command -v ffmpeg >/dev/null || (sudo apt-get update -y && sudo apt-get install -y --no-install-recommends ffmpeg)
-          pip install -q -r requirements.txt
+          pip install -q torch==2.6.0 torchaudio==2.6.0 --index-url https://download.pytorch.org/whl/cpu
+          pip install -q chatterbox-tts==0.1.7 -r requirements.txt
           python -m playwright install --with-deps chromium
 
       - name: Write config from secrets

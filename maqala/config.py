@@ -46,6 +46,13 @@ class Settings:
     tts_voice: str = field(default_factory=lambda: _env("TTS_VOICE", "ar-SA-HamedNeural"))
     tts_rate: str = field(default_factory=lambda: _env("TTS_RATE", "+0%"))
     piper_model: str = field(default_factory=lambda: _env("PIPER_MODEL"))
+    # "chatterbox" = open-source voice cloned from VOICE_REF (falls back to edge-tts if it fails)
+    tts_engine: str = field(default_factory=lambda: _env("TTS_ENGINE", "chatterbox"))
+    voice_ref: Path = field(default_factory=lambda: ROOT / _env("VOICE_REF", "assets/voice/ref_male.wav"))
+    # higher exaggeration = livelier rises and falls; lower cfg = calmer pacing to match
+    cb_exaggeration: float = field(default_factory=lambda: float(_env("CB_EXAGGERATION", "0.7")))
+    cb_cfg: float = field(default_factory=lambda: float(_env("CB_CFG", "0.4")))
+    cb_temperature: float = field(default_factory=lambda: float(_env("CB_TEMPERATURE", "0.8")))
     max_seconds: float = field(default_factory=lambda: float(_env("MAX_SECONDS", "58")))
     # Video
     fps: int = field(default_factory=lambda: int(_env("FPS", "30")))
