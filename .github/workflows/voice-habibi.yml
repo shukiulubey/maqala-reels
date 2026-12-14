@@ -28,6 +28,7 @@ jobs:
           python-version: "3.12"
       - name: Install (CPU-only torch)
         run: |
+          command -v ffmpeg >/dev/null || (sudo apt-get update -y -q && sudo apt-get install -y -q --no-install-recommends ffmpeg)
           sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends ffmpeg
           pip install -q torch==2.6.0 torchaudio==2.6.0 --index-url https://download.pytorch.org/whl/cpu
           pip install -q habibi-tts pyarrow soundfile -r requirements.txt
