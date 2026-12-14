@@ -1,0 +1,33 @@
+name: voice-habibi
+
+# عينتان من Habibi-TTS (صوت رجل) تُرسلان إلى تلغرام.
+on:
+  push:
+    branches: [main]
+    paths:
+      - tools/voice_habibi.py
+      - .github/workflows/voice-habibi.yml
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+env:
+  FEED_URL: ${{ secrets.FEED_URL || 'https://elmakale.net.sy/feed' }}
+  TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+  TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+
+jobs:
+  habibi:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install (CPU-only torch)
+        run: |
+          pip install -q torch==2.6.0 torchaudio==2.6.0 --index-url https://download.pytorch.org/whl/cpu
+          pip install -q habibi-tts pyarrow soundfile -r requirements.txt
+      - run: python tools/voice_habibi.py
