@@ -154,7 +154,7 @@ def voice_track(narrations: list[str], work: Path, *, voice: str, rate: str,
             return track
         need = track["duration"] / max_seconds
         new_rate = int((1 + rate_pct / 100) * need * 100 - 100) + 2
-        if new_rate > 22 or engine == "silent":
+        if new_rate > 10 or engine == "silent":
             break
         rate_pct = new_rate
     raise TooLong(f"voice-over is {track['duration']:.1f}s, over {max_seconds}s even when sped up")

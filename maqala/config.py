@@ -44,7 +44,7 @@ class Settings:
     max_per_run: int = field(default_factory=lambda: int(_env("MAX_PER_RUN", "2")))
     # Voice
     tts_voice: str = field(default_factory=lambda: _env("TTS_VOICE", "ar-SA-HamedNeural"))
-    tts_rate: str = field(default_factory=lambda: _env("TTS_RATE", "+4%"))
+    tts_rate: str = field(default_factory=lambda: _env("TTS_RATE", "+0%"))
     piper_model: str = field(default_factory=lambda: _env("PIPER_MODEL"))
     max_seconds: float = field(default_factory=lambda: float(_env("MAX_SECONDS", "58")))
     # Video

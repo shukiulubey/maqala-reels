@@ -18,9 +18,9 @@ import re
 
 from .config import settings
 
-WORDS_MIN, WORDS_MAX = 95, 140
+WORDS_MIN, WORDS_MAX = 80, 112  # ~50s at a natural pace: no speeding the voice up
 # Used on the "too long" retry (reel.py asks for a tighter rewrite): aim lower.
-SHORT_WORDS_MIN, SHORT_WORDS_MAX = 70, 95
+SHORT_WORDS_MIN, SHORT_WORDS_MAX = 60, 85
 
 _SENT_SPLIT = re.compile(r"(?<=[.؟!])\s+")
 _DIGIT = re.compile(r"[0-9٠-٩]")
@@ -104,7 +104,33 @@ def _attribution(sentence: str) -> str:
     return m.group(1).strip() if m else ""
 
 
-def _pick_body_scenes(sentences: list[str], words_min: int, words_max: int, max_scenes: int) -> list[dict]:
+def _stem_set(text: str) -> set[str]:
+    out = set()
+    for w in _words(text):
+        w = w.strip(".،,؛:؟!\"“”«»()")
+        if w.startswith("و") and len(w) > 4:
+            w = w[1:]
+        if w.startswith("ال") and len(w) > 4:
+            w = w[2:]
+        if len(w) > 2:
+            out.add(w)
+    return out
+
+
+def _repeats(sentence: str, others: list[str], limit: float = 0.45) -> bool:
+    """True when the sentence mostly restates one already used (news text repeats its lead a lot)."""
+    a = _stem_set(sentence)
+    if not a:
+        return True
+    for o in others:
+        b = _stem_set(o)
+        if b and len(a & b) / min(len(a), len(b)) >= limit:
+            return True
+    return False
+
+
+def _pick_body_scenes(sentences: list[str], words_min: int, words_max: int, max_scenes: int,
+                      avoid: list[str] | None = None) -> list[dict]:
     """Spread picks across the article (lead, middle, tail) instead of just the first lines."""
     if not sentences:
         return []
@@ -119,6 +145,8 @@ def _pick_body_scenes(sentences: list[str], words_min: int, words_max: int, max_
             continue
         seen.add(i)
         sentence = sentences[i]
+        if _repeats(sentence, (avoid or []) + [x["narration"] for x in scenes]):
+            continue
         w = len(_words(sentence))
         if total and total + w > words_max:
             continue
@@ -136,7 +164,7 @@ def _pick_body_scenes(sentences: list[str], words_min: int, words_max: int, max_
         if i not in seen:
             sentence = sentences[i]
             w = len(_words(sentence))
-            if total + w <= words_max + 20:
+            if total + w <= words_max + 10 and not _repeats(sentence, (avoid or []) + [x["narration"] for x in scenes]):
                 seen.add(i)
                 scenes.append({"type": _classify(sentence), "narration": sentence, "headline": _headline(sentence)})
                 total += w
@@ -212,7 +240,8 @@ def generate(article: dict, extra_instruction: str = "") -> dict:
     hook_narration = title if len(hook_words) >= 6 else (title + ("" if title.endswith((".", "؟", "!")) else "."))
     hook = {"type": "hook", "narration": hook_narration, "headline": _headline(title)}
 
-    body = _pick_body_scenes(sentences, max(0, words_min - len(_words(hook_narration)) - 12), words_max - 12, max_scenes)
+    body = _pick_body_scenes(sentences, max(0, words_min - len(_words(hook_narration)) - 6), words_max - 6, max_scenes,
+                             avoid=[title])
 
     site = settings.site_name
     outro = {
@@ -228,6 +257,8 @@ def generate(article: dict, extra_instruction: str = "") -> dict:
         for sentence in extra:
             if len(scenes) >= 4:
                 break
+            if _repeats(sentence, [title] + [x["narration"] for x in scenes]):
+                continue
             scenes.insert(-1, {"type": _classify(sentence), "narration": sentence, "headline": _headline(sentence)})
 
     category = (article.get("category") or "عام").strip()
