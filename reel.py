@@ -77,6 +77,13 @@ def build_video(url: str, *, voice: bool = True, script_file: str | None = None)
     return work
 
 
+def x_post(script: dict, url: str) -> str:
+    title = (script.get("youtube_title") or script.get("cover_title") or "").replace("#Shorts", "").strip()
+    tags = " ".join("#" + h.lstrip("#").replace(" ", "_") for h in script.get("hashtags", [])[:2])
+    room = 280 - len(url) - len(tags) - 4   # X counts any link as 23 characters; this stays on the safe side
+    return f"{title[:room].rstrip()}\n{url}\n{tags}".strip()
+
+
 def publish(url: str, work: Path) -> str:
     """Publish to every enabled platform not done yet. Returns the new status."""
     row = state.get(url)
@@ -106,10 +113,12 @@ def publish(url: str, work: Path) -> str:
     title = script.get("cover_title", "")
     report = f"🎬 {title}\n{url}\n" + "\n".join(links) + ("\n⚠️ " + "\n⚠️ ".join(errors) if errors else "")
     notify.send(report, video if not errors else None)
+    tags = " ".join("#" + h.lstrip("#").replace(" ", "_") for h in script.get("hashtags", []))
     if not settings.publish_instagram:
         # until Instagram is linked: a caption ready to copy, to post the video by hand
-        tags = " ".join("#" + h.lstrip("#").replace(" ", "_") for h in script.get("hashtags", []))
-        notify.send(f"{script.get('instagram_caption', '').strip()}\n\n{tags}")
+        notify.send(f"📸 إنستغرام:\n\n{script.get('instagram_caption', '').strip()}\n\n{tags}")
+    # X has no free API any more: a post ready to copy (fits 280 characters, with the link)
+    notify.send(x_post(script, url))
     log(status, *links, *errors)
     return status
 
