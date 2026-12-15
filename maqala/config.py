@@ -52,6 +52,8 @@ class Settings:
     # higher exaggeration = livelier rises and falls; lower cfg = calmer pacing to match
     cb_exaggeration: float = field(default_factory=lambda: float(_env("CB_EXAGGERATION", "0.7")))
     cb_cfg: float = field(default_factory=lambda: float(_env("CB_CFG", "0.4")))
+    # add diacritics before speaking (CATT, open source): fixes misread vowels and endings
+    tashkeel: bool = field(default_factory=lambda: _env("TASHKEEL", "true").lower() == "true")
     cb_temperature: float = field(default_factory=lambda: float(_env("CB_TEMPERATURE", "0.8")))
     max_seconds: float = field(default_factory=lambda: float(_env("MAX_SECONDS", "58")))
     # Video

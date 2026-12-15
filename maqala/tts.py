@@ -128,7 +128,12 @@ def _chatterbox(texts: list[str], rate_pct: int, work: Path):
     for i, text in enumerate(texts):
         raw = _CB_CACHE.get((i, text))
         if raw is None:
-            wav = _CB_MODEL.generate(text, language_id="ar", audio_prompt_path=str(settings.voice_ref),
+            spoken = text
+            if settings.tashkeel:
+                from .tashkeel import diacritize
+                spoken = diacritize(text)
+                print("tashkeel:", spoken)
+            wav = _CB_MODEL.generate(spoken, language_id="ar", audio_prompt_path=str(settings.voice_ref),
                                      exaggeration=settings.cb_exaggeration, cfg_weight=settings.cb_cfg,
                                      temperature=settings.cb_temperature)
             raw = work / f"voice_{i}.raw.wav"
