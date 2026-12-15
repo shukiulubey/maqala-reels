@@ -106,6 +106,10 @@ def publish(url: str, work: Path) -> str:
     title = script.get("cover_title", "")
     report = f"🎬 {title}\n{url}\n" + "\n".join(links) + ("\n⚠️ " + "\n⚠️ ".join(errors) if errors else "")
     notify.send(report, video if not errors else None)
+    if not settings.publish_instagram:
+        # until Instagram is linked: a caption ready to copy, to post the video by hand
+        tags = " ".join("#" + h.lstrip("#").replace(" ", "_") for h in script.get("hashtags", []))
+        notify.send(f"{script.get('instagram_caption', '').strip()}\n\n{tags}")
     log(status, *links, *errors)
     return status
 
