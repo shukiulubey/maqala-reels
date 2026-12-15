@@ -121,7 +121,9 @@ def publish(video_path: str, cover_path: str | None, script: dict) -> tuple[str,
             cover_url, cover_file = _publish_public_local(cover_path, ".jpg") if cover_path else (None, None)
 
         params = {"media_type": "REELS", "video_url": video_url, "caption": caption,
-                  "share_to_feed": "true", "access_token": token}
+                  "share_to_feed": "true", "access_token": token,
+                  # the voice is synthetic: apply Instagram's "AI info" label
+                  "is_ai_generated": "true"}
         if cover_url:
             params["cover_url"] = cover_url
         container = _check(requests.post(f"{_base()}/{uid}/media", data=params, timeout=60))["id"]
