@@ -9,7 +9,7 @@ on:
   workflow_dispatch: {}
 
 permissions:
-  contents: read
+  contents: write   # نسخة من الفيديو والسجل في فرع previews للمراجعة
 
 jobs:
   preview:
@@ -49,4 +49,17 @@ jobs:
             URL=$(python -c "from maqala import fetch; from maqala.config import settings; print(fetch.feed_items(settings.feed_url)[0]['url'])")
           fi
           echo "preview: $URL"
-          python reel.py make "$URL" --no-publish
+          set -o pipefail
+          python -u reel.py make "$URL" --no-publish 2>&1 | tee preview.log
+
+      - name: Keep a copy (video, script, log) in the previews branch
+        if: always()
+        run: |
+          rm -rf /tmp/pv && mkdir -p /tmp/pv
+          cp preview.log /tmp/pv/ 2>/dev/null || true
+          J=$(ls -td work/*/ 2>/dev/null | grep -v voice_samples | head -1)
+          [ -n "$J" ] && cp "$J"/script.json "$J"/render.json "$J"/reel.mp4 /tmp/pv/ 2>/dev/null || true
+          cd /tmp/pv && git init -q && git checkout -q -b previews
+          git config user.email "actions@users.noreply.github.com" && git config user.name "maqala-reels-bot"
+          git add -A && git commit -q -m "preview $(date -u +%FT%TZ)"
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" previews

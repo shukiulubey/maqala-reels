@@ -63,8 +63,9 @@ def build_video(url: str, *, voice: bool = True, script_file: str | None = None)
     except tts.TooLong:
         log("too long, asking for a shorter script")
         script = scriptgen.generate(article, "السكربت السابق كان أطول من 60 ثانية. اكتبه في 100 كلمة كحد أقصى.")
+        # Shorts and Reels both accept up to 3 minutes now: a slightly long reel beats no reel
         track = tts.voice_track([s["narration"] for s in script["scenes"]], work, voice=settings.tts_voice,
-                                rate=settings.tts_rate, max_seconds=settings.max_seconds, engine=engine,
+                                rate=settings.tts_rate, max_seconds=max(settings.max_seconds, 90), engine=engine,
                                 piper_model=settings.piper_model)
     (work / "script.json").write_text(json.dumps(script, ensure_ascii=False, indent=1), encoding="utf-8")
 
@@ -144,8 +145,8 @@ def process(url: str, title: str = "", *, voice: bool = True, do_publish: bool =
         state.upsert(url, status="failed", error=err[:2000])
         log("FAILED", url, err)
         traceback.print_exc()
-        if attempts >= MAX_ATTEMPTS:
-            notify.send(f"❌ تعذّر إنتاج ريلز بعد {attempts} محاولات\n{url}\n{err[:600]}")
+        if attempts >= MAX_ATTEMPTS or not do_publish:
+            notify.send(f"❌ تعذّر إنتاج الفيديو (محاولة {attempts})\n{url}\n{err[:600]}")
 
 
 # ---------------- commands ----------------
