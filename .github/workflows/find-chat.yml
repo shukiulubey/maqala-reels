@@ -1,0 +1,53 @@
+name: find-chat
+
+# يبحث عن المجموعات والقنوات التي أُضيف إليها البوت ويرسل أرقامها إلى محادثتك الحالية.
+on:
+  push:
+    branches: [main]
+    paths: [tools/find-chat.trigger]
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+jobs:
+  find:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      TG: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+      CHAT: ${{ secrets.TELEGRAM_CHAT_ID }}
+    steps:
+      - name: Look at the bot's recent updates
+        run: |
+          python3 - <<'PY'
+          import json, os, urllib.request, urllib.parse
+          tg, chat = os.environ["TG"], os.environ["CHAT"]
+          def call(method, **params):
+              url = f"https://api.telegram.org/bot{tg}/{method}"
+              data = urllib.parse.urlencode(params).encode() if params else None
+              try:
+                  return json.load(urllib.request.urlopen(url, data, timeout=30))
+              except urllib.error.HTTPError as e:
+                  return json.load(e)
+          r = call("getUpdates", allowed_updates=json.dumps(["message", "my_chat_member", "channel_post"]))
+          if not r.get("ok"):
+              msg = "⚠️ لم أستطع قراءة رسائل البوت: " + r.get("description", "")
+              if "webhook" in r.get("description", "").lower():
+                  msg += "\nالبوت مربوط بـ webhook (غالباً من موقعك)، فاستعمل طريقة Telegram Web بدلاً من هذه."
+          else:
+              found = {}
+              for u in r["result"]:
+                  for k in ("message", "my_chat_member", "channel_post"):
+                      c = (u.get(k) or {}).get("chat")
+                      if c and c["type"] in ("group", "supergroup", "channel"):
+                          found[c["id"]] = f'{c.get("title", "")} ({c["type"]})'
+              if found:
+                  msg = "🔎 المجموعات والقنوات التي فيها البوت:\n\n" + "\n".join(f"{t}\n{i}" for i, t in found.items()) + \
+                        "\n\nانسخ الرقم (مع إشارة الناقص) وضعه في سرّ TELEGRAM_CHAT_ID على GitHub."
+              else:
+                  msg = ("🔎 لم أجد أي مجموعة بعد. أضف البوت إلى المجموعة، واكتب فيها /start ، "
+                         "ثم اطلب البحث مرة أخرى (البوت يتذكر آخر 24 ساعة فقط).")
+          print(msg)
+          call("sendMessage", chat_id=chat, text=msg)
+          PY
