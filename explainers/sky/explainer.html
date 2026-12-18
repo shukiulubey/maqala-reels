@@ -1,0 +1,294 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="../../template/fonts.css">
+<style>
+  :root { --paper:#F4ECDD; --ink:#2D2A32; --coral:#E8664F; --teal:#2E9C8F; --mustard:#EBB443; --sky:#BFD9E8; --blue:#3F7FC1; }
+  * { margin:0; padding:0; box-sizing:border-box; }
+  html, body { width:1080px; height:1920px; overflow:hidden; background:var(--paper); }
+  #stage { position:absolute; inset:0; }
+  svg { position:absolute; inset:0; }
+  #cap { position:absolute; left:70px; right:70px; top:1440px; height:260px; display:flex; flex-wrap:wrap;
+         justify-content:center; align-content:center; gap:6px 18px; direction:rtl;
+         font-family:'IBM Plex Sans Arabic'; font-weight:600; font-size:60px; line-height:1.45; color:var(--ink); }
+  #cap span { padding:0 10px; border-radius:14px; transition:none; }
+  #cap .f { opacity:.28; }
+  #cap .n { background:var(--mustard); }
+</style>
+</head>
+<body>
+<div id="stage">
+  <svg id="svg" viewBox="0 0 1080 1920" width="1080" height="1920" xmlns="http://www.w3.org/2000/svg"></svg>
+  <div id="cap"></div>
+</div>
+<script>
+const C = {paper:'#F4ECDD', ink:'#2D2A32', coral:'#E8664F', teal:'#2E9C8F', mustard:'#EBB443', sky:'#BFD9E8', blue:'#3F7FC1',
+           orange:'#EE8A3C', indigo:'#5B5AA8'};
+const D = window.DATA;
+const S = D.scenes;
+const svg = document.getElementById('svg');
+const cap = document.getElementById('cap');
+const SW = 6; // line width of the drawings
+
+const clamp = (x, a=0, b=1) => Math.max(a, Math.min(b, x));
+const ease = x => { x = clamp(x); return x * x * (3 - 2 * x); };
+const back = x => { x = clamp(x); const c = 1.7; return 1 + (c + 1) * Math.pow(x - 1, 3) + c * Math.pow(x - 1, 2); };
+const prog = (t, a, b) => ease((t - a) / Math.max(b - a, 1e-3));
+const lerp = (a, b, k) => a + (b - a) * k;
+function mix(c1, c2, k) {
+  const h = c => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16));
+  const a = h(c1), b = h(c2);
+  return '#' + a.map((v, i) => Math.round(lerp(v, b[i], clamp(k))).toString(16).padStart(2, '0')).join('');
+}
+// time (absolute) of the first word in scene i that contains `key`; falls back to a fraction of the scene
+function wt(i, key, frac = 0.5) {
+  const s = S[i];
+  const w = s.words.find(w => w.w.includes(key));
+  return w ? w.t0 : lerp(s.start, s.speech_end, frac);
+}
+// a line drawn progressively from (x1,y1) to (x2,y2)
+function seg(x1, y1, x2, y2, k, col = C.ink, w = SW, extra = '') {
+  if (k <= 0) return '';
+  return `<line x1="${x1}" y1="${y1}" x2="${lerp(x1, x2, k)}" y2="${lerp(y1, y2, k)}" stroke="${col}" stroke-width="${w}" stroke-linecap="round" ${extra}/>`;
+}
+function arrow(x1, y1, x2, y2, k, col, w = 8) {
+  if (k <= 0) return '';
+  const x = lerp(x1, x2, k), y = lerp(y1, y2, k);
+  const a = Math.atan2(y2 - y1, x2 - x1), L = 26;
+  const p1 = [x - L * Math.cos(a - 0.5), y - L * Math.sin(a - 0.5)], p2 = [x - L * Math.cos(a + 0.5), y - L * Math.sin(a + 0.5)];
+  return seg(x1, y1, x2, y2, k, col, w) +
+    `<path d="M${p1[0]},${p1[1]} L${x},${y} L${p2[0]},${p2[1]}" fill="none" stroke="${col}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>`;
+}
+function text(x, y, s, size, col = C.ink, weight = 800, fam = 'Cairo', extra = '') {
+  return `<text x="${x}" y="${y}" font-family="${fam}" font-weight="${weight}" font-size="${size}" fill="${col}" text-anchor="middle" direction="rtl" ${extra}>${s}</text>`;
+}
+function sun(cx, cy, r, t, face = false) {
+  let rays = '';
+  for (let i = 0; i < 12; i++) {
+    const a = i * Math.PI / 6 + t * 0.6;
+    rays += seg(cx + Math.cos(a) * (r + 22), cy + Math.sin(a) * (r + 22), cx + Math.cos(a) * (r + 58), cy + Math.sin(a) * (r + 58), 1, C.ink, SW);
+  }
+  let f = '';
+  if (face) {
+    f = `<circle cx="${cx - r * .32}" cy="${cy - r * .12}" r="${r * .08}" fill="${C.ink}"/><circle cx="${cx + r * .32}" cy="${cy - r * .12}" r="${r * .08}" fill="${C.ink}"/>
+         <path d="M${cx - r * .35},${cy + r * .22} Q${cx},${cy + r * .55} ${cx + r * .35},${cy + r * .22}" fill="none" stroke="${C.ink}" stroke-width="${SW}" stroke-linecap="round"/>`;
+  }
+  return rays + `<circle cx="${cx}" cy="${cy}" r="${r}" fill="${C.mustard}" stroke="${C.ink}" stroke-width="${SW}"/>` + f;
+}
+function cloud(x, y, s) {
+  return `<path transform="translate(${x},${y}) scale(${s})" d="M-90,30 Q-100,-10 -60,-15 Q-50,-60 0,-55 Q40,-75 65,-30 Q105,-30 100,10 Q105,32 70,32 Z"
+    fill="${C.paper}" stroke="${C.ink}" stroke-width="${SW / s}" stroke-linejoin="round"/>`;
+}
+function wave(x0, x1, yc, amp, len, k, col, w = 12) {
+  if (k <= 0) return '';
+  const xe = lerp(x0, x1, k);
+  let d = `M${x0},${yc}`;
+  for (let x = x0 + 4; x <= xe; x += 4) d += ` L${x},${yc - amp * Math.sin((x - x0) / len * 2 * Math.PI)}`;
+  return `<path d="${d}" fill="none" stroke="${col}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>`;
+}
+function heading(s, k) {
+  return `<g opacity="${k}" transform="translate(0,${(1 - k) * 20})">${text(540, 300, s, 66, C.ink, 800)}
+    <rect x="${540 - 140 * k}" y="325" width="${280 * k}" height="10" rx="5" fill="${C.mustard}"/></g>`;
+}
+function eye(cx, cy, s, look) {
+  return `<g transform="translate(${cx},${cy}) scale(${s})">
+    <path d="M-170,0 Q0,-130 170,0 Q0,130 -170,0 Z" fill="${C.paper}" stroke="${C.ink}" stroke-width="${SW}" stroke-linejoin="round"/>
+    <circle cx="0" cy="${-8 * look}" r="62" fill="${C.teal}" stroke="${C.ink}" stroke-width="${SW}"/>
+    <circle cx="0" cy="${-12 * look}" r="27" fill="${C.ink}"/>
+    <circle cx="16" cy="${-30 * look}" r="10" fill="${C.paper}"/>
+    ${[-110, -55, 0, 55, 110].map(x => seg(x, -88 + Math.abs(x) * .35, x * 1.18, -128 + Math.abs(x) * .3, 1, C.ink, SW)).join('')}
+  </g>`;
+}
+// deterministic "random" numbers
+const rnd = i => { const x = Math.sin(i * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
+
+// ---------------- scenes ----------------
+const DRAW = [
+  // 0: hook
+  (t, s) => {
+    const lt = t - s.start, pop = back(lt / 0.7);
+    let g = text(540, 245, D.title, 92, C.ink, 900) + `<rect x="${540 - 230 * ease(lt / .8)}" y="275" width="${460 * ease(lt / .8)}" height="12" rx="6" fill="${C.coral}"/>`;
+    g += `<rect x="140" y="420" width="800" height="820" rx="44" fill="${C.sky}" stroke="${C.ink}" stroke-width="${SW}"/>`;
+    g += `<path d="M146,1100 Q300,1030 460,1090 T780,1070 T934,1060 L934,1234 L146,1234 Z" fill="${C.teal}" stroke="${C.ink}" stroke-width="${SW}" stroke-linejoin="round"/>`;
+    g += `<g transform="translate(700,640) scale(${pop}) translate(-700,-640)">${sun(700, 640, 92, t)}</g>`;
+    g += cloud(330 + Math.sin(t * .7) * 18, 560, 1.15) + cloud(560 + Math.sin(t * .5 + 1) * 14, 830, .85);
+    const qk = back((lt - .5) / .6), bob = Math.sin(t * 3) * 10;
+    g += `<g transform="translate(330,${1000 + bob}) scale(${qk})">${text(0, 0, '؟', 300, C.coral, 700, 'Noto Naskh Arabic')}</g>`;
+    return g;
+  },
+  // 1: white light is every colour (prism)
+  (t, s, i) => {
+    const lt = t - s.start;
+    let g = heading('الضوء الأبيض خليط من الألوان', ease(lt / .5));
+    g += sun(170, 760, 62, t);
+    const beam = prog(t, s.start + .3, s.start + 1.3);
+    g += seg(250, 765, 455, 812, beam, C.ink, 22) + seg(250, 765, 455, 812, beam, C.paper, 12);
+    g += `<path d="M540,590 L670,960 L410,960 Z" fill="${mix(C.paper, C.sky, .5)}" stroke="${C.ink}" stroke-width="${SW}" stroke-linejoin="round"/>`;
+    g += `<path d="M540,640 L590,780" stroke="${C.paper}" stroke-width="10" stroke-linecap="round"/>`;
+    const cols = [C.coral, C.orange, C.mustard, C.teal, C.blue, C.indigo];
+    cols.forEach((c, j) => {
+      const k = prog(t, s.start + 1.2 + j * .12, s.start + 2.3 + j * .12);
+      g += seg(612, 835 + j * 6, 985, 700 + j * 62, k, c, 18);
+    });
+    const rk = prog(t, wt(i, 'قوس', .8) - .3, wt(i, 'قوس', .8) + .6);
+    if (rk > 0) {
+      cols.forEach((c, j) => {
+        const r = 190 - j * 20;
+        g += `<path d="M${300 - r},1300 A${r},${r} 0 0 1 ${300 + r},1300" fill="none" stroke="${c}" stroke-width="20" stroke-dasharray="${Math.PI * r}" stroke-dashoffset="${Math.PI * r * (1 - rk)}"/>`;
+      });
+      g += cloud(130, 1290, .6) + cloud(470, 1290, .6);
+    }
+    return g;
+  },
+  // 2: wavelengths
+  (t, s, i) => {
+    const lt = t - s.start;
+    let g = heading('لكل لون طول موجة', ease(lt / .5));
+    const tr = wt(i, 'الأحمر', .45), tb = wt(i, 'والأزرق', .75);
+    const kr = prog(t, tr - .4, tr + 1.1), kb = prog(t, tb - .4, tb + 1.1);
+    g += `<rect x="90" y="520" width="900" height="360" rx="36" fill="${mix(C.paper, C.coral, .12)}" stroke="${C.ink}" stroke-width="${SW}" opacity="${clamp(kr * 3)}"/>`;
+    g += wave(150, 930, 690, 95, 390, kr, C.coral, 14);
+    if (kr > .6) {
+      const k = prog(kr, .6, 1);
+      g += `<g opacity="${k}">${arrow(345, 600, 735, 600, 1, C.ink, 6)}${arrow(735, 600, 345, 600, 1, C.ink, 6)}${text(540, 840, 'الأحمر: موجة طويلة', 52, C.coral, 800)}</g>`;
+    }
+    g += `<rect x="90" y="930" width="900" height="360" rx="36" fill="${mix(C.paper, C.blue, .12)}" stroke="${C.ink}" stroke-width="${SW}" opacity="${clamp(kb * 3)}"/>`;
+    g += wave(150, 930, 1100, 95, 130, kb, C.blue, 14);
+    if (kb > .6) {
+      const k = prog(kb, .6, 1);
+      g += `<g opacity="${k}">${arrow(475, 1000, 605, 1000, 1, C.ink, 6)}${arrow(605, 1000, 475, 1000, 1, C.ink, 6)}${text(540, 1250, 'الأزرق: موجة قصيرة', 52, C.blue, 800)}</g>`;
+    }
+    return g;
+  },
+  // 3: air scatters blue
+  (t, s, i) => {
+    const lt = t - s.start;
+    let g = heading('الهواء يبعثر الأزرق', ease(lt / .5));
+    g += `<g clip-path="url(#box3)"><rect x="90" y="420" width="900" height="900" fill="${C.paper}"/>
+      <circle cx="540" cy="2080" r="1180" fill="${C.sky}" stroke="${C.ink}" stroke-width="${SW}" stroke-dasharray="18 16"/>
+      <circle cx="540" cy="2080" r="900" fill="${C.teal}" stroke="${C.ink}" stroke-width="${SW}"/></g>
+      <rect x="90" y="420" width="900" height="900" rx="44" fill="none" stroke="${C.ink}" stroke-width="${SW}"/>`;
+    g += sun(190, 520, 52, t);
+    const mol = [];
+    for (let j = 0; j < 16; j++) {
+      const x = 130 + rnd(j) * 820, y = 960 + rnd(j + 40) * 190;
+      mol.push([x + Math.sin(t * 2 + j) * 5, y + Math.cos(t * 2.3 + j) * 5]);
+    }
+    const tm = wt(i, 'بجزيئات', .35), ts = wt(i, 'فتتبعثر', .6), tr = wt(i, 'الحمراء', .9);
+    const km = prog(t, tm - .4, tm + .4);
+    mol.forEach(([x, y]) => g += `<circle cx="${x}" cy="${y}" r="${15 * km}" fill="${C.paper}" stroke="${C.ink}" stroke-width="5"/>`);
+    if (km > .5) g += `<g opacity="${prog(km, .5, 1)}">${arrow(800, 760, mol[3][0] + 6, mol[3][1] - 22, 1, C.ink, 5)}${text(820, 730, 'جزيء هواء', 44, C.ink, 700, 'IBM Plex Sans Arabic')}</g>`;
+    // incoming light: the red ray goes straight through, the blue one hits a molecule
+    const kin = prog(t, s.start + .3, s.start + 1.4);
+    g += seg(240, 565, 960, 1250, kin, C.coral, 14);
+    const target = mol[7];
+    g += seg(235, 575, target[0], target[1], kin, C.blue, 14);
+    const kb = prog(t, ts - .3, ts + 1.0);
+    if (kb > 0) {
+      [target, mol[2], mol[12]].forEach((m, n) => {
+        for (let a = 0; a < 6; a++) {
+          const ang = a * Math.PI / 3 + n * .5, L = 95 + 15 * Math.sin(t * 4 + a + n);
+          const k = prog(kb, n * .12, .6 + n * .12);
+          g += arrow(m[0], m[1], m[0] + Math.cos(ang) * L, m[1] + Math.sin(ang) * L, k, C.blue, 7);
+        }
+      });
+    }
+    if (prog(t, tr - .3, tr + .4) > 0) {
+      const k = prog(t, tr - .3, tr + .4);
+      g += `<g opacity="${k}"><rect x="150" y="1200" width="780" height="80" rx="40" fill="${C.paper}" stroke="${C.ink}" stroke-width="5"/>
+        ${text(540, 1255, 'الأزرق يتبعثر أكثر بكثير من الأحمر', 42, C.ink, 700, 'IBM Plex Sans Arabic')}</g>`;
+    }
+    return g;
+  },
+  // 4: blue reaches our eyes from everywhere
+  (t, s, i) => {
+    const lt = t - s.start;
+    let g = heading('الأزرق يصلنا من كل مكان', ease(lt / .5));
+    const kz = prog(t, wt(i, 'زرقاء', .85) - .6, wt(i, 'زرقاء', .85) + .4);
+    g += `<path d="M120,1180 A420,420 0 0 1 960,1180 Z" fill="${mix(C.paper, C.sky, .35 + .65 * kz)}" stroke="${C.ink}" stroke-width="${SW}"/>`;
+    g += eye(540, 1210, .9 + .05 * Math.sin(t * 2), 1);
+    for (let a = 0; a < 9; a++) {
+      const ang = Math.PI + (a + .5) * Math.PI / 9;
+      const x1 = 540 + Math.cos(ang) * 400, y1 = 1180 + Math.sin(ang) * 400;
+      const x2 = 540 + Math.cos(ang) * 175, y2 = 1180 + Math.sin(ang) * 175;
+      const k = prog(t, s.start + .4 + a * .12, s.start + 1.3 + a * .12);
+      g += arrow(x1, y1, x2, y2, k, C.blue, 9);
+    }
+    g += cloud(250, 860, .6) + cloud(830, 840, .55);
+    return g;
+  },
+  // 5: sunset — a longer path
+  (t, s, i) => {
+    const lt = t - s.start;
+    let g = heading('عند الغروب: طريق أطول', ease(lt / .5));
+    const kc = prog(t, wt(i, 'ويبقى', .8) - 1, wt(i, 'ويبقى', .8) + .6);
+    g += `<rect x="90" y="420" width="900" height="900" rx="44" fill="${mix(C.sky, '#F3B36B', .2 + .8 * kc)}" stroke="${C.ink}" stroke-width="${SW}"/>`;
+    g += `<path d="M96,980 Q540,860 984,980" fill="none" stroke="${C.ink}" stroke-width="4" stroke-dasharray="14 14" opacity=".6"/>`;
+    g += `<g clip-path="url(#box)">${sun(220, 1120, 80, t * .5)}</g>`;
+    g += `<path d="M96,1120 L984,1120 L984,1314 L96,1314 Z" fill="${C.teal}" stroke="${C.ink}" stroke-width="${SW}" stroke-linejoin="round"/>`;
+    // a small house where we stand
+    g += `<path d="M770,1120 L770,1040 L830,990 L890,1040 L890,1120" fill="${C.paper}" stroke="${C.ink}" stroke-width="${SW}" stroke-linejoin="round"/>
+          <rect x="815" y="1060" width="30" height="60" fill="${C.coral}" stroke="${C.ink}" stroke-width="4"/>`;
+    const kp = prog(t, wt(i, 'مسافة', .3) - .4, wt(i, 'مسافة', .3) + 1.0);
+    g += seg(300, 1090, 760, 1070, kp, C.ink, 22) + seg(300, 1090, 760, 1070, kp, mix(C.paper, C.orange, .5 * kc + .2), 12);
+    if (kp > .7) g += `<g opacity="${prog(kp, .7, 1)}">${arrow(320, 880, 740, 880, 1, C.ink, 6)}${arrow(740, 880, 320, 880, 1, C.ink, 6)}${text(530, 850, 'مسافة أطول', 50, C.ink, 800)}</g>`;
+    const kb = prog(t, wt(i, 'فيتبعثر', .55) - .3, wt(i, 'فيتبعثر', .55) + 1.0);
+    [[380, 1086], [470, 1082], [560, 1078]].forEach(([x, y], n) => {
+      [-2.2, -1.6, -1.1].forEach((ang, m) => {
+        g += arrow(x, y, x + Math.cos(ang) * 85, y + Math.sin(ang) * 85, prog(kb, n * .15, .55 + n * .15), C.blue, 7);
+      });
+    });
+    return g;
+  },
+  // 6: outro
+  (t, s) => {
+    const lt = t - s.start, k1 = back(lt / .6), k2 = back((lt - .5) / .6);
+    let g = `<g transform="translate(540,640) scale(${k1}) rotate(${Math.sin(t * 2) * 6})"><g transform="translate(-540,-640)">${sun(540, 640, 130, t, true)}</g></g>`;
+    g += `<g opacity="${clamp(lt / .4)}">${text(540, 980, 'أعجبك الشرح؟', 104, C.ink, 900)}</g>`;
+    g += `<g transform="translate(540,1130) scale(${k2})"><rect x="-230" y="-70" width="460" height="120" rx="60" fill="${C.coral}" stroke="${C.ink}" stroke-width="${SW}"/>
+          ${text(0, 14, 'تابعنا للمزيد', 64, C.paper, 900)}</g>`;
+    return g;
+  },
+];
+
+// chunk a scene's words into caption pages of at most 6 words
+function pages(words) {
+  const n = Math.ceil(words.length / 6) || 1, size = Math.ceil(words.length / n), out = [];
+  for (let i = 0; i < words.length; i += size) out.push(words.slice(i, i + size));
+  return out;
+}
+const PAGES = S.map(s => pages(s.words));
+
+function captions(t, si) {
+  const ps = PAGES[si];
+  if (!ps.length) { cap.innerHTML = ''; return; }
+  let p = ps[0];
+  for (const q of ps) if (t >= q[0].t0 - .05) p = q;
+  cap.innerHTML = p.map(w => `<span class="${t < w.t0 ? 'f' : (t < w.t1 ? 'n' : '')}">${w.w}</span>`).join('');
+}
+
+function frame(t) {
+  let si = S.length - 1;
+  for (let i = 0; i < S.length; i++) if (t < S[i].end) { si = i; break; }
+  const s = S[si];
+  let body = '';
+  // cross-fade: the previous scene fades out during the first 0.3 s of this one
+  if (si > 0 && t - s.start < .3) body += `<g opacity="${1 - (t - s.start) / .3}">${DRAW[si - 1](t, S[si - 1], si - 1)}</g>`;
+  body += `<g opacity="${clamp((t - s.start) / .3)}">${DRAW[si](t, s, si)}</g>`;
+  // progress dots
+  let dots = '';
+  for (let i = 0; i < S.length; i++) dots += `<circle cx="${540 + (i - (S.length - 1) / 2) * 38}" cy="110" r="${i === si ? 11 : 7}" fill="${i === si ? C.coral : (i < si ? C.ink : 'none')}" stroke="${C.ink}" stroke-width="3"/>`;
+  const brand = `<line x1="380" y1="1772" x2="700" y2="1772" stroke="${C.ink}" stroke-width="3" opacity=".25"/>
+    ${text(540, 1850, 'المقالة', 62, C.ink, 700, 'Noto Naskh Arabic')}<circle cx="432" cy="1830" r="9" fill="${C.coral}"/>
+    ${text(540, 1892, 'elmakale.net.sy', 26, C.ink, 500, 'IBM Plex Sans Arabic', 'direction="ltr" opacity=".6"')}`;
+  svg.innerHTML = `<defs><clipPath id="box"><rect x="90" y="420" width="900" height="700"/></clipPath><clipPath id="box3"><rect x="90" y="420" width="900" height="900" rx="44"/></clipPath></defs>${dots}${body}${brand}`;
+  captions(t, si);
+}
+
+window.render = frame;
+frame(0);
+window.READY = true;
+</script>
+</body>
+</html>

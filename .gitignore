@@ -5,3 +5,4 @@ work/
 public/
 __pycache__/
 .venv/
+explainers/*/out/

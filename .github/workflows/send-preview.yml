@@ -1,0 +1,36 @@
+name: send-preview
+
+# يرسل الفيديو المحفوظ في فرع previews إلى تلغرام بعد مراجعته. يعمل عند تعديل send.txt
+# (السطر الأول: اسم الملف في فرع previews، والباقي: نص الرسالة).
+on:
+  push:
+    branches: [main]
+    paths: [send.txt]
+
+permissions:
+  contents: read
+
+jobs:
+  send:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: main
+      - uses: actions/checkout@v4
+        with:
+          ref: previews
+          path: previews
+      - name: Send to Telegram
+        env:
+          TG: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          CHAT: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: |
+          FILE=$(head -1 main/send.txt | tr -d '\r')
+          CAPTION=$(tail -n +2 main/send.txt)
+          test -f "previews/$FILE" || { echo "missing previews/$FILE"; exit 1; }
+          code=$(curl -s -o /tmp/r.json -w '%{http_code}' -F chat_id="$CHAT" -F supports_streaming=true \
+            --form-string caption="$CAPTION" -F video=@"previews/$FILE" "https://api.telegram.org/bot$TG/sendVideo")
+          echo "telegram: $code"; head -c 300 /tmp/r.json; echo
+          test "$code" = "200"
