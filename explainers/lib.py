@@ -117,7 +117,8 @@ def mute_tails(track: dict, work: Path) -> str:
     return str(out)
 
 
-def render(html: Path, title: str, track: dict, audio: str | None, out: Path) -> None:
+def render(html: Path, title: str, track: dict, audio: str | None, out: Path,
+           extra: dict | None = None, scene_params: list[dict] | None = None) -> None:
     from playwright.sync_api import sync_playwright
 
     duration = track["duration"]
@@ -125,6 +126,10 @@ def render(html: Path, title: str, track: dict, audio: str | None, out: Path) ->
     data = {"title": title, "duration": duration,
             "scenes": [{"start": s["start"], "end": s["end"], "speech_end": s["speech_end"], "words": s["words"]}
                        for s in track["scenes"]]}
+    if scene_params:
+        for s, p in zip(data["scenes"], scene_params):
+            s.update({k: v for k, v in p.items() if k not in s})
+    data.update(extra or {})
     enc = ["ffmpeg", "-v", "error", "-y", "-f", "image2pipe", "-c:v", "mjpeg", "-framerate", str(FPS), "-i", "-"]
     if audio:
         enc += ["-i", audio, "-c:a", "aac", "-b:a", "160k"]

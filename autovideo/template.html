@@ -1,0 +1,277 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="../template/fonts.css">
+<style>
+  :root { --paper:#F4ECDD; --ink:#2D2A32; --coral:#E8664F; --teal:#2E9C8F; --mustard:#EBB443; --sky:#BFD9E8; --blue:#3F7FC1; }
+  * { margin:0; padding:0; box-sizing:border-box; }
+  html, body { width:1080px; height:1920px; overflow:hidden; background:var(--paper); }
+  #stage { position:absolute; inset:0; }
+  svg { position:absolute; inset:0; }
+  #cap { position:absolute; left:70px; right:70px; top:1440px; height:260px; display:flex; flex-wrap:wrap;
+         justify-content:center; align-content:center; gap:6px 18px; direction:rtl;
+         font-family:'IBM Plex Sans Arabic'; font-weight:600; font-size:60px; line-height:1.45; color:var(--ink); }
+  #cap span { padding:0 10px; border-radius:14px; transition:none; }
+  #cap .f { opacity:.28; }
+  #cap .n { background:var(--mustard); }
+</style>
+</head>
+<body>
+<div id="stage">
+  <svg id="svg" viewBox="0 0 1080 1920" width="1080" height="1920" xmlns="http://www.w3.org/2000/svg"></svg>
+  <div id="cap"></div>
+</div>
+<script>
+const C = {paper:'#F4ECDD', ink:'#2D2A32', coral:'#E8664F', teal:'#2E9C8F', mustard:'#EBB443', sky:'#BFD9E8', blue:'#3F7FC1',
+           orange:'#EE8A3C', indigo:'#5B5AA8'};
+const D = window.DATA;
+const S = D.scenes;
+const svg = document.getElementById('svg');
+const cap = document.getElementById('cap');
+const SW = 6; // line width of the drawings
+
+const clamp = (x, a=0, b=1) => Math.max(a, Math.min(b, x));
+const ease = x => { x = clamp(x); return x * x * (3 - 2 * x); };
+const back = x => { x = clamp(x); const c = 1.7; return 1 + (c + 1) * Math.pow(x - 1, 3) + c * Math.pow(x - 1, 2); };
+const prog = (t, a, b) => ease((t - a) / Math.max(b - a, 1e-3));
+const lerp = (a, b, k) => a + (b - a) * k;
+function mix(c1, c2, k) {
+  const h = c => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16));
+  const a = h(c1), b = h(c2);
+  return '#' + a.map((v, i) => Math.round(lerp(v, b[i], clamp(k))).toString(16).padStart(2, '0')).join('');
+}
+// time (absolute) of the first word in scene i that contains `key`; falls back to a fraction of the scene
+function wt(i, key, frac = 0.5) {
+  const s = S[i];
+  const w = s.words.find(w => w.w.includes(key));
+  return w ? w.t0 : lerp(s.start, s.speech_end, frac);
+}
+// a line drawn progressively from (x1,y1) to (x2,y2)
+function seg(x1, y1, x2, y2, k, col = C.ink, w = SW, extra = '') {
+  if (k <= 0) return '';
+  return `<line x1="${x1}" y1="${y1}" x2="${lerp(x1, x2, k)}" y2="${lerp(y1, y2, k)}" stroke="${col}" stroke-width="${w}" stroke-linecap="round" ${extra}/>`;
+}
+function arrow(x1, y1, x2, y2, k, col, w = 8) {
+  if (k <= 0) return '';
+  const x = lerp(x1, x2, k), y = lerp(y1, y2, k);
+  const a = Math.atan2(y2 - y1, x2 - x1), L = 26;
+  const p1 = [x - L * Math.cos(a - 0.5), y - L * Math.sin(a - 0.5)], p2 = [x - L * Math.cos(a + 0.5), y - L * Math.sin(a + 0.5)];
+  return seg(x1, y1, x2, y2, k, col, w) +
+    `<path d="M${p1[0]},${p1[1]} L${x},${y} L${p2[0]},${p2[1]}" fill="none" stroke="${col}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>`;
+}
+function text(x, y, s, size, col = C.ink, weight = 800, fam = 'Cairo', extra = '') {
+  return `<text x="${x}" y="${y}" font-family="${fam}" font-weight="${weight}" font-size="${size}" fill="${col}" text-anchor="middle" direction="rtl" ${extra}>${s}</text>`;
+}
+function sun(cx, cy, r, t, face = false) {
+  let rays = '';
+  for (let i = 0; i < 12; i++) {
+    const a = i * Math.PI / 6 + t * 0.6;
+    rays += seg(cx + Math.cos(a) * (r + 22), cy + Math.sin(a) * (r + 22), cx + Math.cos(a) * (r + 58), cy + Math.sin(a) * (r + 58), 1, C.ink, SW);
+  }
+  let f = '';
+  if (face) {
+    f = `<circle cx="${cx - r * .32}" cy="${cy - r * .12}" r="${r * .08}" fill="${C.ink}"/><circle cx="${cx + r * .32}" cy="${cy - r * .12}" r="${r * .08}" fill="${C.ink}"/>
+         <path d="M${cx - r * .35},${cy + r * .22} Q${cx},${cy + r * .55} ${cx + r * .35},${cy + r * .22}" fill="none" stroke="${C.ink}" stroke-width="${SW}" stroke-linecap="round"/>`;
+  }
+  return rays + `<circle cx="${cx}" cy="${cy}" r="${r}" fill="${C.mustard}" stroke="${C.ink}" stroke-width="${SW}"/>` + f;
+}
+function cloud(x, y, s) {
+  return `<path transform="translate(${x},${y}) scale(${s})" d="M-90,30 Q-100,-10 -60,-15 Q-50,-60 0,-55 Q40,-75 65,-30 Q105,-30 100,10 Q105,32 70,32 Z"
+    fill="${C.paper}" stroke="${C.ink}" stroke-width="${SW / s}" stroke-linejoin="round"/>`;
+}
+function wave(x0, x1, yc, amp, len, k, col, w = 12) {
+  if (k <= 0) return '';
+  const xe = lerp(x0, x1, k);
+  let d = `M${x0},${yc}`;
+  for (let x = x0 + 4; x <= xe; x += 4) d += ` L${x},${yc - amp * Math.sin((x - x0) / len * 2 * Math.PI)}`;
+  return `<path d="${d}" fill="none" stroke="${col}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>`;
+}
+function heading(s, k) {
+  return `<g opacity="${k}" transform="translate(0,${(1 - k) * 20})">${text(540, 300, s, 66, C.ink, 800)}
+    <rect x="${540 - 140 * k}" y="325" width="${280 * k}" height="10" rx="5" fill="${C.mustard}"/></g>`;
+}
+function eye(cx, cy, s, look) {
+  return `<g transform="translate(${cx},${cy}) scale(${s})">
+    <path d="M-170,0 Q0,-130 170,0 Q0,130 -170,0 Z" fill="${C.paper}" stroke="${C.ink}" stroke-width="${SW}" stroke-linejoin="round"/>
+    <circle cx="0" cy="${-8 * look}" r="62" fill="${C.teal}" stroke="${C.ink}" stroke-width="${SW}"/>
+    <circle cx="0" cy="${-12 * look}" r="27" fill="${C.ink}"/>
+    <circle cx="16" cy="${-30 * look}" r="10" fill="${C.paper}"/>
+    ${[-110, -55, 0, 55, 110].map(x => seg(x, -88 + Math.abs(x) * .35, x * 1.18, -128 + Math.abs(x) * .3, 1, C.ink, SW)).join('')}
+  </g>`;
+}
+// deterministic "random" numbers
+const rnd = i => { const x = Math.sin(i * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
+
+// ---------------- layouts ----------------
+// OpenMoji icon (72x72 artboard) centred at x,y with the given size
+function icon(e, x, y, size, k = 1, extra = '') {
+  if (k <= 0) return '';
+  const svg = (D.icons || {})[e] || (D.icons || {})['💡'] || '';
+  const s = size / 72 * k;
+  return `<g transform="translate(${x - 36 * s},${y - 36 * s}) scale(${s})" ${extra}>${svg}</g>`;
+}
+// split a phrase into lines of at most n characters
+function lines(str, n) {
+  const out = []; let cur = '';
+  for (const w of String(str || '').split(/\s+/)) {
+    if (cur && (cur + ' ' + w).length > n) { out.push(cur); cur = w; } else cur = cur ? cur + ' ' + w : w;
+  }
+  if (cur) out.push(cur);
+  return out;
+}
+function para(x, y, str, size, n, col = C.ink, weight = 800, fam = 'Cairo', lh = 1.3) {
+  const ls = lines(str, n);
+  return ls.map((l, j) => text(x, y + (j - (ls.length - 1) / 2) * size * lh, l, size, col, weight, fam)).join('');
+}
+// reveal moment of item j of n, spread over the spoken part of the scene
+function at(s, j, n) { return lerp(s.start + .2, s.speech_end - .3, (j + .15) / Math.max(n, 1)); }
+function num(v) { const m = String(v).match(/[\d.,]+/); return m ? parseFloat(m[0].replace(/,/g, '')) : NaN; }
+
+const LAYOUT = {
+  hook(t, s) {
+    const lt = t - s.start, pop = back(lt / .7);
+    const two = D.title.length > 16;
+    let g = para(540, two ? 260 : 235, D.title, two ? 70 : 84, 20, C.ink, 900) + `<rect x="${540 - 230 * ease(lt / .8)}" y="${two ? 340 : 265}" width="${460 * ease(lt / .8)}" height="12" rx="6" fill="${C.coral}"/>`;
+    g += `<circle cx="540" cy="830" r="${330 * ease(lt / .6)}" fill="${C.sky}" stroke="${C.ink}" stroke-width="${SW}"/>`;
+    g += `<g transform="rotate(${Math.sin(t * 2) * 5},540,830)">${icon(s.icon, 540, 830, 440, pop)}</g>`;
+    if (s.heading) g += `<g opacity="${prog(t, s.start + .8, s.start + 1.4)}"><rect x="160" y="1195" width="760" height="100" rx="50" fill="${C.coral}" stroke="${C.ink}" stroke-width="${SW}"/>${text(540, 1262, s.heading, 54, C.paper, 900)}</g>`;
+    return g;
+  },
+  number(t, s) {
+    const lt = t - s.start;
+    let g = heading(s.heading || '', ease(lt / .5));
+    g += icon(s.icon, 540, 600, 240, back((lt - .1) / .6));
+    const v = String(s.value ?? ''), n = num(v), k = prog(t, s.start + .4, s.start + 1.8);
+    let shown = v;
+    if (!isNaN(n) && !/^1[5-9]\d\d$|^20\d\d$/.test(v.trim())) {     // count up, but not for years
+      const cur = n * k, dec = (String(n).split('.')[1] || '').length;
+      shown = v.replace(/[\d.,]+/, cur.toFixed(dec));
+    }
+    g += `<g opacity="${clamp(k * 3)}">${text(540, 960, shown, 190, C.coral, 900, 'Cairo', 'direction="ltr"')}</g>`;
+    g += `<g opacity="${prog(t, s.start + 1.2, s.start + 1.8)}">${para(540, 1110, s.label, 56, 22)}</g>`;
+    return g;
+  },
+  icons(t, s) {
+    const lt = t - s.start, items = (s.items || []).slice(0, 3), n = items.length || 1;
+    let g = heading(s.heading || '', ease(lt / .5));
+    const pos = n === 1 ? [[540, 800, 380]] : n === 2 ? [[300, 800, 300], [780, 800, 300]] : [[540, 640, 250], [280, 1010, 250], [800, 1010, 250]];
+    items.forEach((it, j) => {
+      const [x, y, sz] = pos[j], k = back((t - at(s, j, n)) / .6);
+      if (k <= 0) return;
+      g += `<circle cx="${x}" cy="${y}" r="${sz * .62 * clamp(k)}" fill="${[C.sky, mix(C.paper, C.mustard, .5), mix(C.paper, C.coral, .35)][j]}" stroke="${C.ink}" stroke-width="${SW}"/>`;
+      g += icon(it.icon, x, y, sz * .9, k) + `<g opacity="${clamp(k)}">${para(x, y + sz * .62 + 70, it.label, n === 1 ? 60 : 46, n === 1 ? 22 : 14)}</g>`;
+    });
+    return g;
+  },
+  compare(t, s) {
+    const lt = t - s.start, L = s.left || {}, R = s.right || {};
+    let g = heading(s.heading || '', ease(lt / .5));
+    const hasVals = !isNaN(num(L.value)) && !isNaN(num(R.value));
+    [[R, 740, C.teal, at(s, 0, 2)], [L, 340, C.coral, at(s, 1, 2)]].forEach(([P, x, col, tt]) => {   // right first (RTL)
+      const k = back((t - tt) / .6);
+      if (k <= 0) return;
+      g += `<g transform="translate(${x},760) scale(${clamp(k, 0, 1.1)}) translate(${-x},-760)">
+        <rect x="${x - 200}" y="520" width="400" height="${hasVals ? 420 : 560}" rx="40" fill="${mix(C.paper, col, .18)}" stroke="${C.ink}" stroke-width="${SW}"/>
+        ${icon(P.icon, x, 680, 210)}${para(x, 870, P.label, 50, 12)}</g>`;
+      if (hasVals) {
+        const h = 260 * clamp(num(P.value) / Math.max(num(L.value), num(R.value), 1e-6)) * prog(t, tt + .3, tt + 1.2);
+        g += `<rect x="${x - 80}" y="${1290 - h}" width="160" height="${h}" fill="${col}" stroke="${C.ink}" stroke-width="${SW}"/>`;
+        if (h > 0) g += text(x, 1290 - h - 18, String(P.value), 48, col, 900, 'Cairo', 'direction="ltr"');
+      }
+    });
+    if (hasVals) g += `<line x1="110" y1="1290" x2="970" y2="1290" stroke="${C.ink}" stroke-width="${SW}" stroke-linecap="round"/>`;
+    const kv = back((t - at(s, 1, 2) + .2) / .5);
+    if (kv > 0) g += `<g transform="translate(540,760) scale(${clamp(kv, 0, 1.1)})"><circle r="56" fill="${C.mustard}" stroke="${C.ink}" stroke-width="${SW}"/>${text(0, 18, 'VS', 46, C.ink, 900, 'Cairo', 'direction="ltr"')}</g>`;
+    return g;
+  },
+  steps(t, s) {
+    const lt = t - s.start, items = (s.items || []).slice(0, 4), n = items.length || 1;
+    let g = heading(s.heading || '', ease(lt / .5));
+    const h = n > 3 ? 175 : 200, gap = n > 3 ? 20 : 40, y0 = 830 - (n * h + (n - 1) * gap) / 2 + h / 2;
+    items.forEach((it, j) => {
+      const k = back((t - at(s, j, n)) / .6), y = y0 + j * (h + gap);
+      if (k <= 0) return;
+      g += `<g transform="translate(540,${y}) scale(${clamp(k, 0, 1.08)}) translate(-540,${-y})">
+        <rect x="100" y="${y - h / 2}" width="880" height="${h}" rx="40" fill="${j % 2 ? mix(C.paper, C.mustard, .35) : mix(C.paper, C.sky, .6)}" stroke="${C.ink}" stroke-width="${SW}"/>
+        <circle cx="910" cy="${y}" r="40" fill="${C.coral}" stroke="${C.ink}" stroke-width="4"/>${text(910, y + 17, String(j + 1), 48, C.paper, 900)}
+        ${para(520, y + 18, it.label, 54, 18)}${icon(it.icon, 190, y, h * .72)}</g>`;
+    });
+    return g;
+  },
+  fraction(t, s) {
+    const lt = t - s.start, total = Math.max(2, Math.min(20, +s.total || 10)), hi = Math.max(1, Math.min(total, +s.highlight || 1));
+    let g = heading(s.heading || '', ease(lt / .5));
+    const cols = total <= 10 ? 5 : 5, rows = Math.ceil(total / cols), size = 150;
+    const k = prog(t, s.start + .3, at(s, 1, 2)), kh = prog(t, at(s, 1, 2) - .2, at(s, 1, 2) + .5);
+    for (let j = 0; j < total; j++) {
+      const r = Math.floor(j / cols), c = j % cols, x = 540 + (c - (cols - 1) / 2) * 175, y = 800 + (r - (rows - 1) / 2) * 200;
+      const kk = clamp(k * total - j);
+      if (kk <= 0) continue;
+      const lit = j < hi;
+      g += lit ? `<circle cx="${x}" cy="${y}" r="${88 * kh}" fill="${C.coral}" opacity=".35"/>` + icon(s.icon, x, y, size, back(kk))
+               : icon(s.icon, x, y, size, back(kk), `style="filter:grayscale(1)" opacity="${1 - .55 * kh}"`);
+    }
+    g += `<g opacity="${kh}">${para(540, 800 + rows * 100 + 90, s.label || `${hi} من ${total}`, 56, 22, C.coral, 900)}</g>`;
+    return g;
+  },
+  quote(t, s) {
+    const lt = t - s.start, k = prog(t, s.start + .2, s.start + .9);
+    let g = heading(s.heading || '', ease(lt / .5));
+    g += icon(s.icon, 540, 560, 200, back(lt / .6));
+    g += `<g opacity="${k}"><rect x="110" y="700" width="860" height="470" rx="44" fill="${mix(C.paper, C.sky, .5)}" stroke="${C.ink}" stroke-width="${SW}"/>
+      ${text(910, 800, '«', 150, C.coral, 700, 'Noto Naskh Arabic')}${para(540, 930, s.text, 64, 20, C.ink, 800)}
+      ${s.by ? text(540, 1130, '— ' + s.by, 44, C.ink, 700, 'IBM Plex Sans Arabic', 'opacity=".75"') : ''}</g>`;
+    return g;
+  },
+  outro(t, s) {
+    const lt = t - s.start, k1 = back(lt / .6), k2 = back((lt - .6) / .6);
+    let g = `<g transform="rotate(${Math.sin(t * 2.4) * 7},540,640)">${icon(s.icon, 540, 640, 380, k1)}</g>`;
+    g += `<g opacity="${clamp(lt / .4)}">${para(540, 990, s.heading || 'أعجبتك القصة؟', 88, 16, C.ink, 900)}</g>`;
+    g += `<g transform="translate(540,1180) scale(${k2})"><rect x="-240" y="-70" width="480" height="120" rx="60" fill="${C.coral}" stroke="${C.ink}" stroke-width="${SW}"/>
+          ${text(0, 14, 'تابعنا للمزيد', 62, C.paper, 900)}</g>`;
+    return g;
+  },
+};
+const DRAW = S.map(s => (t, sc) => (LAYOUT[sc.type] || LAYOUT.icons)(t, sc));
+
+// chunk a scene's words into caption pages of at most 6 words
+function pages(words) {
+  const n = Math.ceil(words.length / 6) || 1, size = Math.ceil(words.length / n), out = [];
+  for (let i = 0; i < words.length; i += size) out.push(words.slice(i, i + size));
+  return out;
+}
+const PAGES = S.map(s => pages(s.words));
+
+function captions(t, si) {
+  const ps = PAGES[si];
+  if (!ps.length) { cap.innerHTML = ''; return; }
+  let p = ps[0];
+  for (const q of ps) if (t >= q[0].t0 - .05) p = q;
+  cap.innerHTML = p.map(w => `<span class="${t < w.t0 ? 'f' : (t < w.t1 ? 'n' : '')}">${w.w}</span>`).join('');
+}
+
+function frame(t) {
+  let si = S.length - 1;
+  for (let i = 0; i < S.length; i++) if (t < S[i].end) { si = i; break; }
+  const s = S[si];
+  let body = '';
+  // cross-fade: the previous scene fades out during the first 0.3 s of this one
+  if (si > 0 && t - s.start < .3) body += `<g opacity="${1 - (t - s.start) / .3}">${DRAW[si - 1](t, S[si - 1], si - 1)}</g>`;
+  body += `<g opacity="${clamp((t - s.start) / .3)}">${DRAW[si](t, s, si)}</g>`;
+  // progress dots
+  let dots = '';
+  for (let i = 0; i < S.length; i++) dots += `<circle cx="${540 + (i - (S.length - 1) / 2) * 38}" cy="110" r="${i === si ? 11 : 7}" fill="${i === si ? C.coral : (i < si ? C.ink : 'none')}" stroke="${C.ink}" stroke-width="3"/>`;
+  const brand = `<line x1="380" y1="1772" x2="700" y2="1772" stroke="${C.ink}" stroke-width="3" opacity=".25"/>
+    ${text(540, 1850, 'المقالة', 62, C.ink, 700, 'Noto Naskh Arabic')}<circle cx="432" cy="1830" r="9" fill="${C.coral}"/>
+    ${text(540, 1892, 'elmakale.net.sy', 26, C.ink, 500, 'IBM Plex Sans Arabic', 'direction="ltr" opacity=".6"')}${text(540, 1914, 'icons: OpenMoji · CC BY-SA 4.0', 14, C.ink, 400, 'IBM Plex Sans Arabic', 'direction="ltr" opacity=".35"')}`;
+  svg.innerHTML = `<defs><clipPath id="box"><rect x="90" y="420" width="900" height="700"/></clipPath><clipPath id="box3"><rect x="90" y="420" width="900" height="900" rx="44"/></clipPath></defs>${dots}${body}${brand}`;
+  captions(t, si);
+}
+
+window.render = frame;
+frame(0);
+window.READY = true;
+</script>
+</body>
+</html>

@@ -6,3 +6,4 @@ public/
 __pycache__/
 .venv/
 explainers/*/out/
+autovideo/out/

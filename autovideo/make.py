@@ -1,0 +1,102 @@
+#!/usr/bin/env python3
+"""script.json → finished vertical video (voice, captions, animated layouts).
+
+  python autovideo/make.py autovideo/out/script.json --voice user      # the owner's voice
+  python autovideo/make.py autovideo/out/script.json --voice podcast   # the podcast voice
+  python autovideo/make.py autovideo/out/script.json --silent          # quick check, no voice
+
+Icons are OpenMoji (CC BY-SA 4.0), read from OPENMOJI_DIR (the npm package's folder).
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import sys
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parent
+
+VOICES = {
+    # reference recording, expressiveness, cfg, temperature
+    "user": ("assets/voice/ref_user.wav", "0.5", "0.5", "0.7"),
+    "podcast": ("assets/voice/ref_male.wav", "0.7", "0.4", "0.8"),
+}
+
+
+def icon_svgs(emojis: set[str]) -> dict[str, str]:
+    base = Path(os.environ.get("OPENMOJI_DIR", HERE / "openmoji"))
+    table = {}
+    try:
+        for e in json.loads((base / "data" / "openmoji.json").read_text(encoding="utf-8")):
+            table[e["emoji"]] = e["hexcode"]
+            table[e["emoji"].replace("\ufe0f", "")] = e["hexcode"]
+    except FileNotFoundError:
+        print("WARNING: OpenMoji data missing; icons will be blank")
+    out = {}
+    for e in emojis:
+        code = table.get(e) or table.get(e.replace("\ufe0f", "")) or "1F4A1"
+        f = base / "color" / "svg" / f"{code}.svg"
+        if not f.exists():
+            f = base / "color" / "svg" / "1F4A1.svg"
+        if f.exists():
+            svg = f.read_text(encoding="utf-8")
+            m = re.search(r"<svg[^>]*>(.*)</svg>", svg, re.S)
+            out[e] = m.group(1) if m else ""
+    return out
+
+
+def collect_emojis(script: dict) -> set[str]:
+    found = set()
+    for s in script["scenes"]:
+        for k in ("icon",):
+            if s.get(k):
+                found.add(s[k])
+        for it in s.get("items") or []:
+            if it.get("icon"):
+                found.add(it["icon"])
+        for side in ("left", "right"):
+            if isinstance(s.get(side), dict) and s[side].get("icon"):
+                found.add(s[side]["icon"])
+    found.add("💡")
+    return found
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("script")
+    ap.add_argument("--voice", choices=list(VOICES), default="user")
+    ap.add_argument("--silent", action="store_true")
+    ap.add_argument("--out", default=str(HERE / "out" / "video.mp4"))
+    args = ap.parse_args()
+
+    ref, exag, cfg, temp = VOICES[args.voice]
+    os.environ.setdefault("VOICE_REF", ref)
+    os.environ.setdefault("CB_EXAGGERATION", exag)
+    os.environ.setdefault("CB_CFG", cfg)
+    os.environ.setdefault("CB_TEMPERATURE", temp)
+    sys.path.insert(0, str(ROOT / "explainers"))
+    import lib  # noqa: E402  (imports maqala.config, which reads the env set above)
+
+    script = json.loads(Path(args.script).read_text(encoding="utf-8"))
+    out = Path(args.out)
+    work = out.parent / "work"
+    work.mkdir(parents=True, exist_ok=True)
+    voice = not args.silent
+    track = lib.make_track([s["spoken"] for s in script["scenes"]], voice, work)
+    if voice:
+        lib.align_to_audio(track)
+    (out.parent / "track.json").write_text(json.dumps(track, ensure_ascii=False, indent=1), encoding="utf-8")
+    print(f"duration {track['duration']:.1f}s, engine {track.get('engine')}")
+    params = [{k: v for k, v in s.items() if k != "spoken"} for s in script["scenes"]]
+    audio = lib.mute_tails(track, work) if voice else None
+    lib.render(HERE / "template.html", script["title"], track, audio, out,
+               extra={"icons": icon_svgs(collect_emojis(script))}, scene_params=params)
+    print("done:", out)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
