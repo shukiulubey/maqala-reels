@@ -115,16 +115,25 @@ MASTER = ("highpass=f=70,equalizer=f=180:t=q:w=1:g=2,equalizer=f=3500:t=q:w=1.2:
 # A healthy take reads Arabic at roughly 0.35-0.7 s per word. Far slower usually means the
 # model repeated a phrase or mumbled after the sentence; far faster means it skipped words.
 SEC_PER_WORD = (0.33, 0.72)
+MAX_PAUSE = 0.8  # natural pauses at commas run 0.2-0.6 s
 
 
-def _speech_seconds(raw: Path) -> float:
+def _take_stats(raw: Path) -> tuple[float, float]:
+    """(seconds of audio after trimming, longest silent gap inside it). A long gap followed
+    by more sound is how a repeated or mumbled tail usually shows up."""
+    import numpy as np
     pcm = subprocess.run(["ffmpeg", "-v", "error", "-i", str(raw), "-af", TRIM, "-f", "s16le", "-ac", "1",
                           "-ar", str(SR), "-"], capture_output=True, check=True).stdout
-    return _seconds(pcm)
+    x = np.frombuffer(pcm, dtype=np.int16).astype(np.float32) / 32768
+    hop = SR // 100
+    env = np.array([np.sqrt((x[i:i + hop] ** 2).mean()) for i in range(0, max(len(x) - hop, 0), hop)])
+    voiced = np.where(env > 0.02)[0]
+    gap = float(np.diff(voiced).max() - 1) / 100 if len(voiced) > 1 else 0.0
+    return _seconds(pcm), gap
 
 
 def _cb_best_take(spoken: str, n_words: int, work: Path, i: int, settings, ta) -> Path:
-    """Generate up to 4 takes, stop at the first healthy one, else keep the closest to 0.5 s/word."""
+    """Generate up to 4 takes, stop at the first healthy one, else keep the least bad."""
     best, best_err = None, None
     for take in range(4):
         temp = settings.cb_temperature if take == 0 else max(0.5, settings.cb_temperature - 0.1 * take)
@@ -133,12 +142,13 @@ def _cb_best_take(spoken: str, n_words: int, work: Path, i: int, settings, ta) -
                                  exaggeration=exag, cfg_weight=settings.cb_cfg, temperature=temp)
         raw = work / f"voice_{i}.take{take}.wav"
         ta.save(str(raw), wav, _CB_MODEL.sr)
-        spw = _speech_seconds(raw) / max(n_words, 1)
-        print(f"voice scene {i} take {take}: {spw:.2f} s/word")
-        err = abs(spw - 0.5)
+        secs, gap = _take_stats(raw)
+        spw = secs / max(n_words, 1)
+        print(f"voice scene {i} take {take}: {spw:.2f} s/word, longest pause {gap:.2f}s")
+        err = abs(spw - 0.5) + max(0.0, gap - 0.6)
         if best is None or err < best_err:
             best, best_err = raw, err
-        if SEC_PER_WORD[0] <= spw <= SEC_PER_WORD[1]:
+        if SEC_PER_WORD[0] <= spw <= SEC_PER_WORD[1] and gap < MAX_PAUSE:
             break
     return best
 

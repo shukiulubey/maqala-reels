@@ -231,10 +231,10 @@ const DRAW = [
     g += `<g opacity="${kb}"><rect x="650" y="880" width="340" height="300" rx="30" fill="${mix(C.paper, C.sky, .7)}" stroke="${C.ink}" stroke-width="${SW}"/>
       <rect x="690" y="1050" width="260" height="60" rx="14" fill="${C.paper}" stroke="${C.ink}" stroke-width="5"/>
       <circle cx="720" cy="1035" r="22" fill="${C.paper}" stroke="${C.ink}" stroke-width="5"/>${text(820, 950, 'الولادة', 44, C.ink, 800)}</g>`;
-    const kw = prog(t, wt(i, 'الولادة', .7) - .2, wt(i, 'يغسلوا', .9) + .3);
+    const kw = prog(t, wt(i, 'الولادة', .7) - .2, wt(i, 'غسل', .9) + .3);
     g += arrow(440, 1030, 640, 1030, kw, C.coral, 10);
     for (let j = 0; j < 4; j++) { const u = clamp(kw * 1.2 - j * .15); if (u > 0) g += germ(lerp(440, 620, u), 1000 + (j % 2) * 60, 12, t * 2, j); }
-    const ku = prog(t, wt(i, 'يغسلوا', .9) - .2, wt(i, 'يغسلوا', .9) + .5);
+    const ku = prog(t, wt(i, 'غسل', .9) - .2, wt(i, 'غسل', .9) + .5);
     if (ku > 0) g += `<g opacity="${ku}"><rect x="200" y="1220" width="680" height="84" rx="42" fill="${C.coral}" stroke="${C.ink}" stroke-width="5"/>${text(540, 1277, 'دون غسل الأيدي!', 50, C.paper, 900)}</g>`;
     return g;
   },
