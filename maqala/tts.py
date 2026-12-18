@@ -112,6 +112,37 @@ MASTER = ("highpass=f=70,equalizer=f=180:t=q:w=1:g=2,equalizer=f=3500:t=q:w=1.2:
           "acompressor=threshold=-20dB:ratio=3:attack=10:release=120,loudnorm=I=-16:TP=-1.5")
 
 
+# A healthy take reads Arabic at roughly 0.35-0.7 s per word. Far slower usually means the
+# model repeated a phrase or mumbled after the sentence; far faster means it skipped words.
+SEC_PER_WORD = (0.33, 0.72)
+
+
+def _speech_seconds(raw: Path) -> float:
+    pcm = subprocess.run(["ffmpeg", "-v", "error", "-i", str(raw), "-af", TRIM, "-f", "s16le", "-ac", "1",
+                          "-ar", str(SR), "-"], capture_output=True, check=True).stdout
+    return _seconds(pcm)
+
+
+def _cb_best_take(spoken: str, n_words: int, work: Path, i: int, settings, ta) -> Path:
+    """Generate up to 4 takes, stop at the first healthy one, else keep the closest to 0.5 s/word."""
+    best, best_err = None, None
+    for take in range(4):
+        temp = settings.cb_temperature if take == 0 else max(0.5, settings.cb_temperature - 0.1 * take)
+        exag = settings.cb_exaggeration if take < 2 else max(0.45, settings.cb_exaggeration - 0.15)
+        wav = _CB_MODEL.generate(spoken, language_id="ar", audio_prompt_path=str(settings.voice_ref),
+                                 exaggeration=exag, cfg_weight=settings.cb_cfg, temperature=temp)
+        raw = work / f"voice_{i}.take{take}.wav"
+        ta.save(str(raw), wav, _CB_MODEL.sr)
+        spw = _speech_seconds(raw) / max(n_words, 1)
+        print(f"voice scene {i} take {take}: {spw:.2f} s/word")
+        err = abs(spw - 0.5)
+        if best is None or err < best_err:
+            best, best_err = raw, err
+        if SEC_PER_WORD[0] <= spw <= SEC_PER_WORD[1]:
+            break
+    return best
+
+
 def _chatterbox(texts: list[str], rate_pct: int, work: Path):
     """Each scene is generated once; a later speed-up only re-times the cached audio."""
     global _CB_MODEL
@@ -133,11 +164,7 @@ def _chatterbox(texts: list[str], rate_pct: int, work: Path):
                 from .tashkeel import diacritize
                 spoken = diacritize(text)
                 print("tashkeel:", spoken)
-            wav = _CB_MODEL.generate(spoken, language_id="ar", audio_prompt_path=str(settings.voice_ref),
-                                     exaggeration=settings.cb_exaggeration, cfg_weight=settings.cb_cfg,
-                                     temperature=settings.cb_temperature)
-            raw = work / f"voice_{i}.raw.wav"
-            ta.save(str(raw), wav, _CB_MODEL.sr)
+            raw = _cb_best_take(spoken, len([w for w in text.split() if display_word(w)]), work, i, settings, ta)
             _CB_CACHE[(i, text)] = raw
         af = TRIM + (f",atempo={1 + rate_pct / 100:.3f}" if rate_pct > 0 else "")
         fixed = work / f"voice_{i}.wav"

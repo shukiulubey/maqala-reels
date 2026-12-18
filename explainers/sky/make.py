@@ -23,7 +23,7 @@ os.environ.setdefault("TASHKEEL", "false")  # the spoken text below is already d
 
 from maqala import tts  # noqa: E402
 
-TITLE = "لماذا السماء زرقاء؟"
+TITLE = "لماذا السماء زرقاء؟"  # v2: retakes for unhealthy voice takes
 FPS, W, H = 30, 1080, 1920
 
 # What the voice says. Diacritics are checked by hand (captions show the text without them).
