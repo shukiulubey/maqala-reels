@@ -100,6 +100,23 @@ def align_to_audio(track: dict) -> None:
         print(f"captions scene {i}: {how} ({len(phrases)} phrases, {len(segs)} speech stretches)")
 
 
+def mute_tails(track: dict, work: Path) -> str:
+    """Silence anything after each scene's last aligned word (quiet mumbles the model adds)."""
+    parts = []
+    for s in track["scenes"]:
+        if s["words"]:
+            c = s["words"][-1]["t1"] + 0.25
+            if s["end"] - c > 0.2:
+                parts.append((round(c, 2), round(s["end"], 2)))
+    if not parts:
+        return track["audio"]
+    out = work / "voice_clean.wav"
+    vol = ",".join(f"volume=enable='between(t,{c},{e})':volume=0" for c, e in parts)
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", track["audio"], "-af", vol, str(out)], check=True)
+    print("muted tails:", parts)
+    return str(out)
+
+
 def render(html: Path, title: str, track: dict, audio: str | None, out: Path) -> None:
     from playwright.sync_api import sync_playwright
 
@@ -147,6 +164,7 @@ def main(here: Path, title: str, scenes: list[str], name: str) -> int:
         align_to_audio(track)
     (out.parent / "track.json").write_text(json.dumps(track, ensure_ascii=False, indent=1), encoding="utf-8")
     print(f"duration {track['duration']:.1f}s, engine {track.get('engine')}")
-    render(here / "explainer.html", title, track, track["audio"] if args.voice else None, out)
+    audio = mute_tails(track, work) if args.voice else None
+    render(here / "explainer.html", title, track, audio, out)
     print("done:", out)
     return 0

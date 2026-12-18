@@ -260,13 +260,13 @@ const DRAW = [
     const kg = prog(t, wt(i, 'فالجراثيم', .35) - .3, wt(i, 'فالجراثيم', .35) + .5), ka = prog(t, wt(i, 'مصحة', .7) - .4, wt(i, 'مصحة', .7) + .6);
     const kj = prog(t, wt(i, 'ينصفه', .9) - .3, wt(i, 'ينصفه', .9) + .6);
     let g = heading('لكن…', ease(lt / .5));
-    g += `<g opacity="${1 - ka}">${doctor(540, 640, 1.1, -1, t)}${laugh(220, 560, back(lt / .6), t)}${laugh(860, 520, back(lt / .6 - .3), t + 1)}</g>`;
-    if (kg > 0 && ka < 1) g += `<g opacity="${kg * (1 - ka)}"><circle cx="540" cy="1150" r="120" fill="${C.paper}" stroke="${C.ink}" stroke-width="${SW}"/>${germ(500, 1130, 22, t, 1)}${germ(580, 1170, 18, t, 2)}
+    g += `<g opacity="${1 - clamp(ka * 2)}">${doctor(540, 640, 1.1, -1, t)}${laugh(220, 560, back(lt / .6), t)}${laugh(860, 520, back(lt / .6 - .3), t + 1)}</g>`;
+    if (kg > 0 && ka < .5) g += `<g opacity="${kg * (1 - clamp(ka * 2))}"><circle cx="540" cy="1150" r="120" fill="${C.paper}" stroke="${C.ink}" stroke-width="${SW}"/>${germ(500, 1130, 22, t, 1)}${germ(580, 1170, 18, t, 2)}
       ${text(540, 1335, 'جراثيم؟ لم يكن أحد يعرفها بعد', 44, C.ink, 700, 'IBM Plex Sans Arabic')}</g>`;
-    if (ka > 0 && kj < 1) g += `<g opacity="${ka * (1 - kj)}">${building(300, 760, 480, 340, '#9A9AA5', 1)}${text(540, 1180, '1865', 60, C.ink, 900, 'Cairo', 'direction="ltr"')}</g>`;
-    if (kj > 0) g += `<g opacity="${kj}" transform="translate(540,620) scale(${back(kj)})"><circle r="120" fill="${C.teal}" stroke="${C.ink}" stroke-width="${SW}"/>
+    if (ka > .5 && kj < .4) g += `<g opacity="${prog(ka, .5, 1) * (1 - clamp(kj * 2.5))}">${building(300, 760, 480, 340, '#9A9AA5', 1)}${text(540, 1180, '1865', 60, C.ink, 900, 'Cairo', 'direction="ltr"')}</g>`;
+    if (kj > .4) g += `<g opacity="${prog(kj, .4, 1)}" transform="translate(540,620) scale(${back(prog(kj, .4, 1))})"><circle r="120" fill="${C.teal}" stroke="${C.ink}" stroke-width="${SW}"/>
       <path d="M-50,0 L-14,38 L56,-40" fill="none" stroke="${C.paper}" stroke-width="22" stroke-linecap="round" stroke-linejoin="round"/></g>
-      <g opacity="${kj}">${text(540, 820, 'كان محقاً', 64, C.teal, 900)}</g>`;
+      <g opacity="${prog(kj, .4, 1)}">${text(540, 820, 'كان محقاً', 64, C.teal, 900)}</g>`;
     return g;
   },
   // 6: outro — wash your hands, remember him
