@@ -30,8 +30,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
-      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-      GEMINI_MODEL: ${{ secrets.GEMINI_MODEL }}
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY || vars.GEMINI_API_KEY }}
+      GEMINI_MODEL: ${{ secrets.GEMINI_MODEL || vars.GEMINI_MODEL }}
       TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
       TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
       OPENMOJI_DIR: /tmp/openmoji/package
@@ -77,7 +77,10 @@ jobs:
       - name: Write the script (Gemini)
         run: |
           mkdir -p autovideo/out
-          if [ -f "$TOPIC" ]; then cp "$TOPIC" autovideo/out/script.json; else python autovideo/script_ai.py "$TOPIC" autovideo/out/script.json; fi
+          if [ -f "$TOPIC" ]; then cp "$TOPIC" autovideo/out/script.json
+          elif [ -z "$GEMINI_API_KEY" ]; then
+            echo "لم أجد سرّ GEMINI_API_KEY في المستودع. أضفه من Settings ← Secrets and variables ← Actions ← New repository secret" > /tmp/fail.txt; exit 1
+          else python autovideo/script_ai.py "$TOPIC" autovideo/out/script.json 2> >(tee /tmp/fail.txt >&2); fi
           python - <<'PY'
           import json, os, re, requests
           s = json.load(open("autovideo/out/script.json", encoding="utf-8"))
@@ -103,8 +106,10 @@ jobs:
       - name: Report a failure on Telegram
         if: failure()
         run: |
-          curl -s -o /dev/null --form-string chat_id="$TELEGRAM_CHAT_ID" \
-            --form-string text="❌ فشل صنع الفيديو «$TOPIC». التفاصيل: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" \
+          WHY=$(tail -c 600 /tmp/fail.txt 2>/dev/null || true)
+          URL="${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+          MSG=$(printf '❌ فشل صنع الفيديو «%s».\n%s\nالتفاصيل: %s' "$TOPIC" "$WHY" "$URL")
+          curl -s -o /dev/null --form-string chat_id="$TELEGRAM_CHAT_ID" --form-string text="$MSG" \
             "https://api.telegram.org/bot$TELEGRAM_BOT_TOKEN/sendMessage" || true
 
       - name: Keep a copy in the previews branch
@@ -115,5 +120,5 @@ jobs:
           cp autovideo/out/video.mp4 autovideo/out/script.json autovideo/out/track.json /tmp/pv/ 2>/dev/null || true
           cd /tmp/pv && git init -q && git checkout -q -b previews
           git config user.email "actions@users.noreply.github.com" && git config user.name "maqala-reels-bot"
-          git add -A && git commit -q -m "video $(date -u +%FT%TZ)"
+          git add -A && git commit -q --allow-empty -m "video $(date -u +%FT%TZ)"
           git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" previews
