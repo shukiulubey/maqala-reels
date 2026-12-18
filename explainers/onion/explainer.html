@@ -1,0 +1,311 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="../../template/fonts.css">
+<style>
+  :root { --paper:#F4ECDD; --ink:#2D2A32; --coral:#E8664F; --teal:#2E9C8F; --mustard:#EBB443; --sky:#BFD9E8; --blue:#3F7FC1; }
+  * { margin:0; padding:0; box-sizing:border-box; }
+  html, body { width:1080px; height:1920px; overflow:hidden; background:var(--paper); }
+  #stage { position:absolute; inset:0; }
+  svg { position:absolute; inset:0; }
+  #cap { position:absolute; left:70px; right:70px; top:1440px; height:260px; display:flex; flex-wrap:wrap;
+         justify-content:center; align-content:center; gap:6px 18px; direction:rtl;
+         font-family:'IBM Plex Sans Arabic'; font-weight:600; font-size:60px; line-height:1.45; color:var(--ink); }
+  #cap span { padding:0 10px; border-radius:14px; transition:none; }
+  #cap .f { opacity:.28; }
+  #cap .n { background:var(--mustard); }
+</style>
+</head>
+<body>
+<div id="stage">
+  <svg id="svg" viewBox="0 0 1080 1920" width="1080" height="1920" xmlns="http://www.w3.org/2000/svg"></svg>
+  <div id="cap"></div>
+</div>
+<script>
+const C = {paper:'#F4ECDD', ink:'#2D2A32', coral:'#E8664F', teal:'#2E9C8F', mustard:'#EBB443', sky:'#BFD9E8', blue:'#3F7FC1',
+           orange:'#EE8A3C', indigo:'#5B5AA8'};
+const D = window.DATA;
+const S = D.scenes;
+const svg = document.getElementById('svg');
+const cap = document.getElementById('cap');
+const SW = 6; // line width of the drawings
+
+const clamp = (x, a=0, b=1) => Math.max(a, Math.min(b, x));
+const ease = x => { x = clamp(x); return x * x * (3 - 2 * x); };
+const back = x => { x = clamp(x); const c = 1.7; return 1 + (c + 1) * Math.pow(x - 1, 3) + c * Math.pow(x - 1, 2); };
+const prog = (t, a, b) => ease((t - a) / Math.max(b - a, 1e-3));
+const lerp = (a, b, k) => a + (b - a) * k;
+function mix(c1, c2, k) {
+  const h = c => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16));
+  const a = h(c1), b = h(c2);
+  return '#' + a.map((v, i) => Math.round(lerp(v, b[i], clamp(k))).toString(16).padStart(2, '0')).join('');
+}
+// time (absolute) of the first word in scene i that contains `key`; falls back to a fraction of the scene
+function wt(i, key, frac = 0.5) {
+  const s = S[i];
+  const w = s.words.find(w => w.w.includes(key));
+  return w ? w.t0 : lerp(s.start, s.speech_end, frac);
+}
+// a line drawn progressively from (x1,y1) to (x2,y2)
+function seg(x1, y1, x2, y2, k, col = C.ink, w = SW, extra = '') {
+  if (k <= 0) return '';
+  return `<line x1="${x1}" y1="${y1}" x2="${lerp(x1, x2, k)}" y2="${lerp(y1, y2, k)}" stroke="${col}" stroke-width="${w}" stroke-linecap="round" ${extra}/>`;
+}
+function arrow(x1, y1, x2, y2, k, col, w = 8) {
+  if (k <= 0) return '';
+  const x = lerp(x1, x2, k), y = lerp(y1, y2, k);
+  const a = Math.atan2(y2 - y1, x2 - x1), L = 26;
+  const p1 = [x - L * Math.cos(a - 0.5), y - L * Math.sin(a - 0.5)], p2 = [x - L * Math.cos(a + 0.5), y - L * Math.sin(a + 0.5)];
+  return seg(x1, y1, x2, y2, k, col, w) +
+    `<path d="M${p1[0]},${p1[1]} L${x},${y} L${p2[0]},${p2[1]}" fill="none" stroke="${col}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>`;
+}
+function text(x, y, s, size, col = C.ink, weight = 800, fam = 'Cairo', extra = '') {
+  return `<text x="${x}" y="${y}" font-family="${fam}" font-weight="${weight}" font-size="${size}" fill="${col}" text-anchor="middle" direction="rtl" ${extra}>${s}</text>`;
+}
+function sun(cx, cy, r, t, face = false) {
+  let rays = '';
+  for (let i = 0; i < 12; i++) {
+    const a = i * Math.PI / 6 + t * 0.6;
+    rays += seg(cx + Math.cos(a) * (r + 22), cy + Math.sin(a) * (r + 22), cx + Math.cos(a) * (r + 58), cy + Math.sin(a) * (r + 58), 1, C.ink, SW);
+  }
+  let f = '';
+  if (face) {
+    f = `<circle cx="${cx - r * .32}" cy="${cy - r * .12}" r="${r * .08}" fill="${C.ink}"/><circle cx="${cx + r * .32}" cy="${cy - r * .12}" r="${r * .08}" fill="${C.ink}"/>
+         <path d="M${cx - r * .35},${cy + r * .22} Q${cx},${cy + r * .55} ${cx + r * .35},${cy + r * .22}" fill="none" stroke="${C.ink}" stroke-width="${SW}" stroke-linecap="round"/>`;
+  }
+  return rays + `<circle cx="${cx}" cy="${cy}" r="${r}" fill="${C.mustard}" stroke="${C.ink}" stroke-width="${SW}"/>` + f;
+}
+function cloud(x, y, s) {
+  return `<path transform="translate(${x},${y}) scale(${s})" d="M-90,30 Q-100,-10 -60,-15 Q-50,-60 0,-55 Q40,-75 65,-30 Q105,-30 100,10 Q105,32 70,32 Z"
+    fill="${C.paper}" stroke="${C.ink}" stroke-width="${SW / s}" stroke-linejoin="round"/>`;
+}
+function wave(x0, x1, yc, amp, len, k, col, w = 12) {
+  if (k <= 0) return '';
+  const xe = lerp(x0, x1, k);
+  let d = `M${x0},${yc}`;
+  for (let x = x0 + 4; x <= xe; x += 4) d += ` L${x},${yc - amp * Math.sin((x - x0) / len * 2 * Math.PI)}`;
+  return `<path d="${d}" fill="none" stroke="${col}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>`;
+}
+function heading(s, k) {
+  return `<g opacity="${k}" transform="translate(0,${(1 - k) * 20})">${text(540, 300, s, 66, C.ink, 800)}
+    <rect x="${540 - 140 * k}" y="325" width="${280 * k}" height="10" rx="5" fill="${C.mustard}"/></g>`;
+}
+function eye(cx, cy, s, look) {
+  return `<g transform="translate(${cx},${cy}) scale(${s})">
+    <path d="M-170,0 Q0,-130 170,0 Q0,130 -170,0 Z" fill="${C.paper}" stroke="${C.ink}" stroke-width="${SW}" stroke-linejoin="round"/>
+    <circle cx="0" cy="${-8 * look}" r="62" fill="${C.teal}" stroke="${C.ink}" stroke-width="${SW}"/>
+    <circle cx="0" cy="${-12 * look}" r="27" fill="${C.ink}"/>
+    <circle cx="16" cy="${-30 * look}" r="10" fill="${C.paper}"/>
+    ${[-110, -55, 0, 55, 110].map(x => seg(x, -88 + Math.abs(x) * .35, x * 1.18, -128 + Math.abs(x) * .3, 1, C.ink, SW)).join('')}
+  </g>`;
+}
+// deterministic "random" numbers
+const rnd = i => { const x = Math.sin(i * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
+
+// ---------------- scenes ----------------
+// onion bulb: s = scale; cut = 0..1 shows the cut half
+function onion(cx, cy, s, face = 0, cry = 0, t = 0) {
+  let g = `<g transform="translate(${cx},${cy}) scale(${s})">
+    <path d="M0,-150 C70,-110 140,-40 130,40 C120,120 60,150 0,150 C-60,150 -120,120 -130,40 C-140,-40 -70,-110 0,-150 Z"
+      fill="${mix(C.paper, C.coral, .35)}" stroke="${C.ink}" stroke-width="${SW / s}" stroke-linejoin="round"/>
+    <path d="M0,-145 C40,-90 70,-20 60,60 C55,110 30,140 0,148" fill="none" stroke="${C.ink}" stroke-width="${3 / s}" opacity=".5"/>
+    <path d="M0,-145 C-40,-90 -70,-20 -60,60 C-55,110 -30,140 0,148" fill="none" stroke="${C.ink}" stroke-width="${3 / s}" opacity=".5"/>
+    <path d="M-4,-150 C-14,-190 -6,-220 -20,-250 M4,-150 C16,-185 10,-215 26,-240" fill="none" stroke="${C.teal}" stroke-width="${8 / s}" stroke-linecap="round"/>
+    <path d="M-30,150 l-12,22 M0,152 l0,26 M30,150 l12,22" stroke="${C.ink}" stroke-width="${4 / s}" stroke-linecap="round"/>`;
+  if (face) {
+    g += `<circle cx="-42" cy="10" r="11" fill="${C.ink}"/><circle cx="42" cy="10" r="11" fill="${C.ink}"/>`;
+    g += face > 0 ? `<path d="M-35,55 Q0,85 35,55" fill="none" stroke="${C.ink}" stroke-width="${6 / s}" stroke-linecap="round"/>`
+                  : `<path d="M-30,72 Q0,50 30,72" fill="none" stroke="${C.ink}" stroke-width="${6 / s}" stroke-linecap="round"/>`;
+  }
+  if (cry > 0) {
+    for (const sx of [-42, 42]) {
+      const d = ((t * 1.2 + (sx > 0 ? .5 : 0)) % 1);
+      g += `<path transform="translate(${sx},${28 + d * 90 * cry})" d="M0,0 C10,14 10,24 0,26 C-10,24 -10,14 0,0 Z" fill="${C.sky}" stroke="${C.ink}" stroke-width="${3 / s}" opacity="${1 - d * .7}"/>`;
+    }
+  }
+  return g + '</g>';
+}
+// simple honeycomb of cells inside a magnifier circle; burst 0..1 opens them
+function cells(cx, cy, R, t, burst, mixK) {
+  let g = `<defs><clipPath id="lens"><circle cx="${cx}" cy="${cy}" r="${R}"/></clipPath></defs>
+    <circle cx="${cx}" cy="${cy}" r="${R}" fill="${mix(C.paper, C.coral, .18)}"/><g clip-path="url(#lens)">`;
+  const r = 62;
+  let n = 0;
+  for (let row = -4; row <= 4; row++) for (let col = -4; col <= 4; col++) {
+    const x = cx + col * r * 1.5, y = cy + row * r * 1.73 + (col % 2 ? r * .86 : 0);
+    if (Math.hypot(x - cx, y - cy) > R + r) continue;
+    n++;
+    let pts = '';
+    for (let k = 0; k < 6; k++) {
+      const a = k * Math.PI / 3, o = burst * 14 * (k % 2 ? 1 : -1) * (rnd(n * 7 + k) - .2);
+      pts += `${x + Math.cos(a) * (r - 4) + o},${y + Math.sin(a) * (r - 4) + o} `;
+    }
+    g += `<polygon points="${pts}" fill="none" stroke="${C.ink}" stroke-width="4" stroke-dasharray="${burst > .1 ? (40 - 25 * burst) + ' ' + 22 * burst : 'none'}"/>`;
+    // sulfur (mustard) and enzyme (teal) start in different cells, then drift together
+    const kind = n % 3 === 0 ? 'e' : (n % 3 === 1 ? 's' : '');
+    if (kind) {
+      const jx = Math.sin(t * 2 + n) * 4, jy = Math.cos(t * 2.4 + n) * 4;
+      const tx = lerp(x, cx + (rnd(n) - .5) * R * .9, mixK), ty = lerp(y, cy + (rnd(n + 9) - .5) * R * .9, mixK);
+      g += kind === 's' ? `<circle cx="${tx + jx}" cy="${ty + jy}" r="13" fill="${C.mustard}" stroke="${C.ink}" stroke-width="3"/>`
+                        : `<rect x="${tx + jx - 12}" y="${ty + jy - 12}" width="24" height="24" rx="5" fill="${C.teal}" stroke="${C.ink}" stroke-width="3"/>`;
+    }
+  }
+  return g + `</g><circle cx="${cx}" cy="${cy}" r="${R}" fill="none" stroke="${C.ink}" stroke-width="${SW + 2}"/>`;
+}
+function knife(x, y, ang) {
+  return `<g transform="translate(${x},${y}) rotate(${ang})">
+    <path d="M0,0 L300,-8 Q330,0 300,40 L0,40 Z" fill="${C.sky}" stroke="${C.ink}" stroke-width="${SW}" stroke-linejoin="round"/>
+    <rect x="-150" y="-2" width="150" height="46" rx="18" fill="${C.ink}"/></g>`;
+}
+function gas(x0, y0, x1, y1, t, k) {
+  let g = '';
+  for (let j = 0; j < 4; j++) {
+    let d = '';
+    for (let u = 0; u <= 1.001; u += .04) {
+      const uu = u * k, x = lerp(x0 + (j - 1.5) * 34, x1, uu) + Math.sin(uu * 14 + t * 3 + j) * 26, y = lerp(y0, y1, uu);
+      d += (u === 0 ? 'M' : ' L') + x + ',' + y;
+    }
+    g += `<path d="${d}" fill="none" stroke="${C.teal}" stroke-width="9" stroke-linecap="round" opacity=".75"/>`;
+  }
+  return g;
+}
+
+const DRAW = [
+  // 0: hook — the onion makes you cry
+  (t, s) => {
+    const lt = t - s.start, pop = back(lt / .7);
+    let g = text(540, 245, D.title, 92, C.ink, 900) + `<rect x="${540 - 230 * ease(lt / .8)}" y="275" width="${460 * ease(lt / .8)}" height="12" rx="6" fill="${C.coral}"/>`;
+    g += `<rect x="140" y="420" width="800" height="820" rx="44" fill="${C.sky}" stroke="${C.ink}" stroke-width="${SW}"/>`;
+    g += `<rect x="140" y="1080" width="800" height="160" rx="0" fill="${mix(C.mustard, C.paper, .3)}" stroke="${C.ink}" stroke-width="${SW}"/>`;
+    g += `<g transform="translate(540,830) scale(${pop}) translate(-540,-830)">${onion(540, 830, 1.35, -1, prog(lt, .8, 1.6), t)}</g>`;
+    const qk = back((lt - .5) / .6);
+    g += `<g transform="translate(790,${620 + Math.sin(t * 3) * 10}) scale(${qk})">${text(0, 0, '؟', 220, C.coral, 700, 'Noto Naskh Arabic')}</g>`;
+    return g;
+  },
+  // 1: cells with sulfur compounds and enzymes kept apart
+  (t, s, i) => {
+    const lt = t - s.start;
+    let g = heading('جوّا البصلة', ease(lt / .5));
+    g += onion(240, 760, .9, 0, 0, t);
+    const kz = prog(t, s.start + .3, s.start + 1.1);
+    g += `<g opacity="${kz}">${seg(330, 700, 470, 640, 1, C.ink, 5)}${seg(330, 830, 470, 1000, 1, C.ink, 5)}${cells(700, 820, 300 * (.6 + .4 * kz), t, 0, 0)}</g>`;
+    const ks = prog(t, wt(i, 'كبريتية', .5) - .3, wt(i, 'كبريتية', .5) + .5);
+    const ke = prog(t, wt(i, 'وإنزيمات', .75) - .3, wt(i, 'وإنزيمات', .75) + .5);
+    g += `<g opacity="${ks}"><circle cx="230" cy="1190" r="20" fill="${C.mustard}" stroke="${C.ink}" stroke-width="4"/>${text(400, 1205, 'مواد كبريتية', 48, C.ink, 700, 'IBM Plex Sans Arabic')}</g>`;
+    g += `<g opacity="${ke}"><rect x="606" y="1170" width="40" height="40" rx="8" fill="${C.teal}" stroke="${C.ink}" stroke-width="4"/>${text(790, 1205, 'إنزيمات', 48, C.ink, 700, 'IBM Plex Sans Arabic')}</g>`;
+    return g;
+  },
+  // 2: the knife opens the cells and everything mixes
+  (t, s, i) => {
+    const lt = t - s.start;
+    let g = heading('السكّينة بتفتح الخلايا', ease(lt / .5));
+    const tc = wt(i, 'تقطعها', .2), kc = prog(t, tc - .2, tc + .6);
+    const kb = prog(t, wt(i, 'بتنفتح', .5) - .3, wt(i, 'بتنفتح', .5) + .5);
+    const km = prog(t, wt(i, 'بتختلط', .8) - .3, wt(i, 'بتختلط', .8) + 1.2);
+    g += `<rect x="90" y="1060" width="420" height="60" rx="14" fill="${mix(C.mustard, C.paper, .3)}" stroke="${C.ink}" stroke-width="${SW}"/>`;
+    g += onion(300, 900, .85, 0, 0, t);
+    g += knife(160, 640 + 260 * kc, -10 + 10 * kc);
+    g += cells(760, 880, 250, t, kb, km);
+    if (km > .4) g += `<g opacity="${prog(km, .4, 1)}">${text(760, 1215, 'اختلطوا!', 56, C.coral, 900)}</g>`;
+    return g;
+  },
+  // 3: a gas rises to the eyes
+  (t, s, i) => {
+    const lt = t - s.start;
+    let g = heading('غاز بيطير لفوق', ease(lt / .5));
+    const kg = prog(t, wt(i, 'غاز', .2) - .3, wt(i, 'لعيونك', .8) + .3);
+    g += `<rect x="290" y="1180" width="500" height="60" rx="14" fill="${mix(C.mustard, C.paper, .3)}" stroke="${C.ink}" stroke-width="${SW}"/>`;
+    g += `<path d="M380,1180 C380,1060 700,1060 700,1180 Z" fill="${mix(C.paper, C.coral, .35)}" stroke="${C.ink}" stroke-width="${SW}"/>
+          <path d="M420,1180 C420,1100 660,1100 660,1180 M470,1180 C470,1140 610,1140 610,1180" fill="none" stroke="${C.ink}" stroke-width="4" opacity=".5"/>`;
+    g += gas(540, 1080, 540, 640, t, kg);
+    g += eye(540, 540, .7 + .05 * prog(kg, .8, 1), 0);
+    if (kg > .5) g += `<g opacity="${prog(kg, .5, .9)}"><rect x="700" y="800" width="290" height="90" rx="45" fill="${C.paper}" stroke="${C.ink}" stroke-width="5"/>${text(845, 860, 'غاز مهيّج', 46, C.teal, 800)}</g>`;
+    return g;
+  },
+  // 4: tears wash it away
+  (t, s, i) => {
+    const lt = t - s.start;
+    let g = heading('الدموع بتحمي العين', ease(lt / .5));
+    g += eye(540, 760, 1.6, 0);
+    const kt = prog(t, wt(i, 'دموع', .55) - .4, wt(i, 'دموع', .55) + .3);
+    for (let j = 0; j < 5; j++) {
+      const d = (t * .9 + j * .2) % 1;
+      if (kt > 0) g += `<path transform="translate(${400 + j * 70},${880 + d * 360}) scale(1.6)" d="M0,0 C10,14 10,24 0,26 C-10,24 -10,14 0,0 Z" fill="${C.sky}" stroke="${C.ink}" stroke-width="3" opacity="${kt * (1 - d * .6)}"/>`;
+    }
+    const kp = back((t - (wt(i, 'وتحمي', .85) - .2)) / .6);
+    g += `<g transform="translate(860,560) scale(${clamp(kp, 0, 1.3)})"><path d="M0,-90 L75,-60 Q75,40 0,90 Q-75,40 -75,-60 Z" fill="${C.teal}" stroke="${C.ink}" stroke-width="${SW}" stroke-linejoin="round"/>
+      <path d="M-30,0 L-8,24 L34,-24" fill="none" stroke="${C.paper}" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/></g>`;
+    return g;
+  },
+  // 5: three tips
+  (t, s, i) => {
+    const lt = t - s.start;
+    let g = heading('شلون ما تبكي؟', ease(lt / .5));
+    const tips = [
+      ['بالبراد', 'برّد البصلة شوي', .3, (x, y) => [0, 60, 120].map(a => `<line x1="${x}" y1="${y - 48}" x2="${x}" y2="${y + 48}" transform="rotate(${a},${x},${y})" stroke="${C.sky}" stroke-width="12" stroke-linecap="round"/>`).join('') + `<circle cx="${x}" cy="${y}" r="10" fill="${C.ink}"/>`],
+      ['حاد', 'سكّينة حادّة', .6, (x, y) => `<g transform="translate(${x - 70},${y}) scale(.45) rotate(-20)">${knife(0, 0, 0)}</g>${seg(x + 40, y - 50, x + 60, y - 70, 1, C.mustard, 8)}${seg(x + 60, y - 30, x + 85, y - 35, 1, C.mustard, 8)}`],
+      ['الشباك', 'شبّاك مفتوح', .9, (x, y) => `<rect x="${x - 55}" y="${y - 55}" width="110" height="110" rx="8" fill="${C.sky}" stroke="${C.ink}" stroke-width="5"/>${seg(x, y - 55, x, y + 55, 1, C.ink, 5)}${seg(x - 55, y, x + 55, y, 1, C.ink, 5)}` +
+        [0, 1, 2].map(j => `<path d="M${x - 130 + Math.sin(t * 3 + j) * 6},${y - 30 + j * 30} q20,-12 40,0 t40,0" fill="none" stroke="${C.teal}" stroke-width="7" stroke-linecap="round"/>`).join('')],
+    ];
+    tips.forEach(([key, label, frac, icon], j) => {
+      const k = back((t - (wt(i, key, frac) - .3)) / .6), y = 560 + j * 250;
+      if (k <= 0) return;
+      g += `<g transform="translate(540,${y}) scale(${clamp(k, 0, 1.2)}) translate(-540,${-y})">
+        <rect x="110" y="${y - 95}" width="860" height="190" rx="40" fill="${j === 1 ? mix(C.paper, C.mustard, .35) : mix(C.paper, C.sky, .6)}" stroke="${C.ink}" stroke-width="${SW}"/>
+        ${icon(830, y)}${text(460, y + 20, label, 60, C.ink, 800)}
+        <circle cx="170" cy="${y}" r="34" fill="${C.coral}" stroke="${C.ink}" stroke-width="4"/>${text(170, y + 15, String(j + 1), 44, C.paper, 900)}</g>`;
+    });
+    return g;
+  },
+  // 6: outro — a happy onion
+  (t, s) => {
+    const lt = t - s.start, k1 = back(lt / .6), k2 = back((lt - .5) / .6);
+    let g = `<g transform="translate(540,640) scale(${k1}) rotate(${Math.sin(t * 2) * 6})"><g transform="translate(-540,-640)">${onion(540, 640, 1.1, 1, 0, t)}</g></g>`;
+    g += `<g opacity="${clamp(lt / .4)}">${text(540, 1000, 'عجبك الشرح؟', 104, C.ink, 900)}</g>`;
+    g += `<g transform="translate(540,1150) scale(${k2})"><rect x="-230" y="-70" width="460" height="120" rx="60" fill="${C.coral}" stroke="${C.ink}" stroke-width="${SW}"/>
+          ${text(0, 14, 'تابعنا للمزيد', 64, C.paper, 900)}</g>`;
+    return g;
+  },
+];
+
+// chunk a scene's words into caption pages of at most 6 words
+function pages(words) {
+  const n = Math.ceil(words.length / 6) || 1, size = Math.ceil(words.length / n), out = [];
+  for (let i = 0; i < words.length; i += size) out.push(words.slice(i, i + size));
+  return out;
+}
+const PAGES = S.map(s => pages(s.words));
+
+function captions(t, si) {
+  const ps = PAGES[si];
+  if (!ps.length) { cap.innerHTML = ''; return; }
+  let p = ps[0];
+  for (const q of ps) if (t >= q[0].t0 - .05) p = q;
+  cap.innerHTML = p.map(w => `<span class="${t < w.t0 ? 'f' : (t < w.t1 ? 'n' : '')}">${w.w}</span>`).join('');
+}
+
+function frame(t) {
+  let si = S.length - 1;
+  for (let i = 0; i < S.length; i++) if (t < S[i].end) { si = i; break; }
+  const s = S[si];
+  let body = '';
+  // cross-fade: the previous scene fades out during the first 0.3 s of this one
+  if (si > 0 && t - s.start < .3) body += `<g opacity="${1 - (t - s.start) / .3}">${DRAW[si - 1](t, S[si - 1], si - 1)}</g>`;
+  body += `<g opacity="${clamp((t - s.start) / .3)}">${DRAW[si](t, s, si)}</g>`;
+  // progress dots
+  let dots = '';
+  for (let i = 0; i < S.length; i++) dots += `<circle cx="${540 + (i - (S.length - 1) / 2) * 38}" cy="110" r="${i === si ? 11 : 7}" fill="${i === si ? C.coral : (i < si ? C.ink : 'none')}" stroke="${C.ink}" stroke-width="3"/>`;
+  const brand = `<line x1="380" y1="1772" x2="700" y2="1772" stroke="${C.ink}" stroke-width="3" opacity=".25"/>
+    ${text(540, 1850, 'المقالة', 62, C.ink, 700, 'Noto Naskh Arabic')}<circle cx="432" cy="1830" r="9" fill="${C.coral}"/>
+    ${text(540, 1892, 'elmakale.net.sy', 26, C.ink, 500, 'IBM Plex Sans Arabic', 'direction="ltr" opacity=".6"')}`;
+  svg.innerHTML = `<defs><clipPath id="box"><rect x="90" y="420" width="900" height="700"/></clipPath><clipPath id="box3"><rect x="90" y="420" width="900" height="900" rx="44"/></clipPath></defs>${dots}${body}${brand}`;
+  captions(t, si);
+}
+
+window.render = frame;
+frame(0);
+window.READY = true;
+</script>
+</body>
+</html>

@@ -33,16 +33,19 @@ jobs:
           pip install -q torch==2.6.0 torchaudio==2.6.0 --index-url https://download.pytorch.org/whl/cpu
           pip install -q chatterbox-tts==0.1.7 -r requirements.txt
           python -m playwright install --with-deps chromium
-      - name: Make the video
+      - name: Make the video (topic named in explainers/CURRENT)
         run: |
           set -o pipefail
-          python -u explainers/sky/make.py --voice 2>&1 | tee explainers/sky/out-log.txt
+          T=$(tr -d ' \r\n' < explainers/CURRENT)
+          echo "TOPIC=$T" >> "$GITHUB_ENV"
+          python -u explainers/$T/make.py --voice 2>&1 | tee /tmp/explainer-log.txt
       - name: Save to the previews branch
         if: always()
         run: |
           rm -rf /tmp/pv && mkdir -p /tmp/pv
-          cp explainers/sky/out-log.txt /tmp/pv/explainer-log.txt 2>/dev/null || true
-          cp explainers/sky/out/sky.mp4 explainers/sky/out/track.json /tmp/pv/ 2>/dev/null || true
+          cp /tmp/explainer-log.txt /tmp/pv/explainer-log.txt 2>/dev/null || true
+          cp explainers/$TOPIC/out/*.mp4 /tmp/pv/ 2>/dev/null || true
+          cp explainers/$TOPIC/out/track.json /tmp/pv/track.json 2>/dev/null || true
           cd /tmp/pv && git init -q && git checkout -q -b previews
           git config user.email "actions@users.noreply.github.com" && git config user.name "maqala-reels-bot"
           git add -A && git commit -q -m "explainer $(date -u +%FT%TZ)"
