@@ -24,7 +24,12 @@ FPS, W, H = 30, 1080, 1920
 
 def make_track(scenes: list[str], voice: bool, work: Path) -> dict:
     engine = "chatterbox" if voice else "silent"
-    track = tts.voice_track(scenes, work, voice="", rate="+0%", max_seconds=58, engine=engine)
+    try:
+        track = tts.voice_track(scenes, work, voice="", rate="+0%", max_seconds=58, engine=engine)
+    except tts.TooLong:
+        # takes are cached, so this only re-times them; a couple of seconds over beats no video
+        print("WARNING: voice runs past 58 s even sped up; allowing up to 65 s")
+        track = tts.voice_track(scenes, work, voice="", rate="+0%", max_seconds=65, engine=engine)
     if voice and track.get("engine") != "chatterbox":
         raise SystemExit(f"voice engine fell back to {track.get('engine')!r}; refusing to make a wrong video")
     for s in track["scenes"]:
