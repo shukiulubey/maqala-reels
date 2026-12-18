@@ -89,3 +89,14 @@ sudo cp deploy/maqala-reels.service deploy/maqala-reels.timer /etc/systemd/syste
 sudo systemctl daemon-reload && sudo systemctl enable --now maqala-reels.timer
 ```
 إنستغرام بهذا الوضع يحتاج `PUBLIC_DIR`/`PUBLIC_BASE_URL` (ملف `deploy/nginx-reels.conf` جاهز) بدل `GH_MEDIA_REPO`/`GH_MEDIA_TOKEN`.
+
+## صانع الفيديو التلقائي (موضوع ← فيديو بصوتك)
+1. افتح المستودع على GitHub (من المتصفح أو تطبيق GitHub على الهاتف) ← **Actions** ← **video** ← **Run workflow**.
+2. اكتب الموضوع (مثل: «لماذا نتثاءب؟»)، واختر الصوت: `user` صوتك، `podcast` صوت البودكاست.
+3. تصلك على تلغرام: رسالة البدء، ثم نص القصة، ثم الفيديو بعد 10 إلى 20 دقيقة. إن فشل شيء تصلك رسالة ❌ مع رابط التفاصيل.
+
+يحتاج سرّ `GEMINI_API_KEY` (مجاني من aistudio.google.com) وسرَّي تلغرام. Gemini يكتب النص فقط ويختار من قائمة رسوم جاهزة:
+`hook` (خطّاف)، `number` (رقم/تاريخ)، `icons` (أيقونات)، `compare` (مقارنة)، `steps` (خطوات)، `fraction` (واحد من كل عشرة)، `quote` (اقتباس)، `outro` (خاتمة).
+الأيقونات من OpenMoji (CC BY-SA 4.0، الإشارة إليها مكتوبة أسفل الفيديو). الملفات: `autovideo/script_ai.py` (النص)، `autovideo/make.py` (الصوت والتصوير)، `autovideo/template.html` (الرسوم).
+
+نصيحة: راجع نص القصة الذي يصلك على تلغرام قبل نشر الفيديو، لأن Gemini قد يخطئ في معلومة أو تشكيل.
