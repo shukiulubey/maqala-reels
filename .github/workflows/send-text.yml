@@ -1,0 +1,32 @@
+name: send-text
+
+# يرسل نصوص القصص إلى تلغرام بالترتيب المكتوب في stories/SEND (عند تعديله).
+on:
+  push:
+    branches: [main]
+    paths: [stories/SEND]
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+jobs:
+  send:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      TG: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+      CHAT: ${{ secrets.TELEGRAM_CHAT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Send
+        run: |
+          ok=1
+          while IFS= read -r f; do
+            f=$(echo "$f" | tr -d '\r'); [ -z "$f" ] && continue
+            code=$(curl -s -o /tmp/r.json -w '%{http_code}' --form-string chat_id="$CHAT" \
+              --form-string text="$(cat "stories/$f")" "https://api.telegram.org/bot$TG/sendMessage")
+            echo "$f: $code"; [ "$code" = "200" ] || { head -c 300 /tmp/r.json; echo; ok=0; }
+            sleep 2
+          done < stories/SEND
+          [ "$ok" = 1 ]
