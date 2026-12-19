@@ -30,6 +30,8 @@ PROMPT = """أنت كاتب فيديوهات قصيرة علمية وتاريخ�
 القواعد:
 - العربية الفصحى البسيطة، جمل قصيرة، أسلوب قصصي مشوّق.
 - المشهد الأول hook: خطّاف خاطف يثير الفضول من أول ثانية (مفارقة أو سؤال صادم أو نتيجة مدهشة)، بلا «مرحباً» ولا «في هذا الفيديو».
+  الخطّاف يجب أن يكون صحيحاً حرفياً: مفاجئ لكن بلا مبالغة ولا تهويل (لا «بُني بالذهب» إن لم يكن كذلك فعلاً).
+- اختر من الموضوع تفاصيل محددة ومدهشة (أسماء، أماكن، أرقام موثّقة) بدل العبارات العامة مثل «رمز للحضارة».
 - المشهد الأخير outro: خاتمة تربط القصة بحياة المشاهد، ثم «تابعنا لقصص أكثر».
 - 6 أو 7 مشاهد، ومجموع كلمات spoken في كل المشاهد بين {wmin} و{wmax} كلمة.
 - spoken: ما يُقرأ بصوت عالٍ، مشكول تشكيلاً كاملاً صحيحاً (حركات الإعراب أيضاً)، والأرقام مكتوبة بالحروف.
@@ -103,6 +105,10 @@ def _problems(s: dict) -> list[str]:
 def _clean(s: dict) -> dict:
     s["title"] = HARAKAT.sub("", s.get("title") or "")[:60]
     for x in s["scenes"]:
+        if x.get("type") == "quote" and not (x.get("by") and x.get("text")):
+            # a "quote" without a real source is not a quote: show it as a plain icon card
+            x["type"] = "icons"
+            x["items"] = [{"icon": x.get("icon") or "💡", "label": x.get("heading") or ""}]
         x["spoken"] = re.sub(r"\s+", " ", x["spoken"]).strip()
         x["heading"] = HARAKAT.sub("", x.get("heading") or "")[:40]
         x.setdefault("icon", "💡")
