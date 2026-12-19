@@ -1,0 +1,45 @@
+name: tg-check
+
+# فحص إعداد تلغرام: هل البوت يصل إلى TELEGRAM_CHAT_ID؟ النتيجة (بلا أسرار) تُحفظ في فرع diag.
+on:
+  push:
+    branches: [main]
+    paths: [tools/tg-check.trigger]
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      TG: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+      CHAT: ${{ secrets.TELEGRAM_CHAT_ID }}
+    steps:
+      - name: Check
+        run: |
+          python3 - <<'PY' > /tmp/report.txt
+          import json, os, re, urllib.request, urllib.parse
+          tg, chat = os.environ["TG"], os.environ["CHAT"]
+          def call(method, **p):
+              try:
+                  return json.load(urllib.request.urlopen(f"https://api.telegram.org/bot{tg}/{method}",
+                                   urllib.parse.urlencode(p).encode() if p else None, timeout=30))
+              except urllib.error.HTTPError as e:
+                  return json.load(e)
+          me = call("getMe")
+          print("bot ok:", me.get("ok"), (me.get("result") or {}).get("username"))
+          print("chat id shape:", re.sub(r"\d", "9", chat.strip()), "length", len(chat.strip()), "has spaces:", chat != chat.strip())
+          c = call("getChat", chat_id=chat.strip())
+          print("getChat:", c.get("ok"), c.get("description"), c.get("parameters"))
+          if c.get("ok"):
+              r = c["result"]; print("chat type:", r.get("type"), "title:", r.get("title"))
+          s = call("sendMessage", chat_id=chat.strip(), text="✅ فحص: البوت يصل إلى هذه المحادثة.")
+          print("sendMessage:", s.get("ok"), s.get("description"), s.get("parameters"))
+          PY
+          cat /tmp/report.txt
+          mkdir -p /tmp/d && cp /tmp/report.txt /tmp/d/ && cd /tmp/d && git init -q && git checkout -q -b diag
+          git config user.email "actions@users.noreply.github.com" && git config user.name "bot"
+          git add -A && git commit -q -m diag && git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" diag
