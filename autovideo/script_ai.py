@@ -109,6 +109,27 @@ def _clean(s: dict) -> dict:
     return s
 
 
+TOPIC_PROMPT = """اقترح موضوعاً واحداً لفيديو قصير جذاب (أقل من دقيقة) لجمهور عربي عام: قصة علمية أو تاريخية أو صحية
+أو عن الفضاء أو الاختراعات أو جسم الإنسان أو الحيوانات أو الظواهر الطبيعية. يجب أن يكون الموضوع معروف الحقائق وموثّقاً،
+وفيه مفارقة أو سؤال يثير الفضول. لا تكرر أياً من هذه المواضيع السابقة ولا ما يشبهها:
+{history}
+
+أعد JSON فقط: {{"topic": "الموضوع في جملة قصيرة"}}"""
+
+
+def choose_topic(key: str, history: list[str]) -> str:
+    prompt = TOPIC_PROMPT.format(history="\n".join(f"- {h}" for h in history[-120:]) or "- (لا يوجد)")
+    for model in _models(key):
+        try:
+            t = (_ask(key, model, prompt).get("topic") or "").strip()
+            if t:
+                print("auto topic:", t)
+                return t
+        except Exception as e:  # noqa: BLE001
+            print(model, "topic failed:", e)
+    raise SystemExit("could not choose a topic")
+
+
 def write_script(topic: str) -> dict:
     key = os.environ.get("GEMINI_API_KEY", "").strip()
     if not key:
@@ -139,8 +160,13 @@ def write_script(topic: str) -> dict:
 
 
 if __name__ == "__main__":
-    topic, out = sys.argv[1], Path(sys.argv[2])
+    topic, out = sys.argv[1].strip(), Path(sys.argv[2])
     out.parent.mkdir(parents=True, exist_ok=True)
+    if topic in ("", "auto", "تلقائي"):
+        hist_file = Path(os.environ.get("HISTORY_FILE", "/nonexistent"))
+        history = hist_file.read_text(encoding="utf-8").splitlines() if hist_file.exists() else []
+        topic = choose_topic(os.environ.get("GEMINI_API_KEY", "").strip(), history)
     script = write_script(topic)
+    script["topic"] = topic
     out.write_text(json.dumps(script, ensure_ascii=False, indent=1), encoding="utf-8")
     print(json.dumps(script, ensure_ascii=False, indent=1))

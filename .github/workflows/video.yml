@@ -4,10 +4,12 @@ name: video
 # من GitHub: Actions → video → Run workflow (يعمل من الهاتف أيضاً).
 # يحتاج سرّ GEMINI_API_KEY لكتابة النص (مجاني من aistudio.google.com)، وسرَّي تلغرام.
 on:
+  schedule:
+    - cron: "17 6,12,18 * * *"   # 3 فيديوهات يومياً بموضوع يختاره Gemini (9:17 و15:17 و21:17 بتوقيت تركيا/سوريا)
   workflow_dispatch:
     inputs:
       topic:
-        description: "موضوع الفيديو (مثال: لماذا يتثاءب الإنسان؟)"
+        description: "موضوع الفيديو (مثال: لماذا يتثاءب الإنسان؟) — أو auto ليختار Gemini موضوعاً"
         required: true
       voice:
         description: "الصوت"
@@ -54,7 +56,8 @@ jobs:
           IN_TOPIC: ${{ github.event.inputs.topic }}
           IN_VOICE: ${{ github.event.inputs.voice }}
         run: |
-          if [ -n "$IN_TOPIC" ]; then T="$IN_TOPIC"; V="${IN_VOICE:-user}";
+          if [ "${{ github.event_name }}" = "schedule" ]; then T="auto"; V="user";
+          elif [ -n "$IN_TOPIC" ]; then T="$IN_TOPIC"; V="${IN_VOICE:-user}";
           else T=$(sed -n 1p autovideo/request.txt); V=$(sed -n 2p autovideo/request.txt); fi
           V=$(echo "${V:-user}" | tr -d ' \r')
           { echo "TOPIC<<EOF"; echo "$T"; echo "EOF"; echo "VOICE=$V"; } >> "$GITHUB_ENV"
@@ -73,6 +76,12 @@ jobs:
           pip install -q chatterbox-tts==0.1.7 -r requirements.txt
           python -m playwright install --with-deps chromium
           mkdir -p /tmp/openmoji && cd /tmp/openmoji && npm pack openmoji@17.0.0 --silent && tar -xzf openmoji-17.0.0.tgz package/color/svg package/data/openmoji.json
+
+      - name: Load the list of past topics
+        run: |
+          git fetch -q --depth 1 origin video-history 2>/dev/null && git show origin/video-history:topics.txt > /tmp/topics.txt 2>/dev/null || : > /tmp/topics.txt
+          echo "HISTORY_FILE=/tmp/topics.txt" >> "$GITHUB_ENV"
+          wc -l < /tmp/topics.txt
 
       - name: Write the script (Gemini)
         run: |
@@ -101,7 +110,14 @@ jobs:
           code=$(curl -s -o /tmp/r.json -w '%{http_code}' --form-string chat_id="$TELEGRAM_CHAT_ID" -F supports_streaming=true \
             --form-string caption="🎬 $TITLE — المقالة" -F video=@autovideo/out/video.mp4 \
             "https://api.telegram.org/bot$TELEGRAM_BOT_TOKEN/sendVideo")
-          echo "telegram: $code"; test "$code" = "200"
+          echo "telegram: $code"; [ "$code" = "200" ] || { python3 -c "import json;r=json.load(open('/tmp/r.json'));print('telegram says:',r.get('description'))" | tee -a /tmp/fail.txt; exit 1; }
+
+      - name: Remember this topic
+        run: |
+          python3 -c "import json;s=json.load(open('autovideo/out/script.json',encoding='utf-8'));print(s.get('topic') or s['title'])" >> /tmp/topics.txt
+          rm -rf /tmp/h && mkdir -p /tmp/h && cp /tmp/topics.txt /tmp/h/topics.txt && cd /tmp/h && git init -q && git checkout -q -b video-history
+          git config user.email "actions@users.noreply.github.com" && git config user.name "maqala-reels-bot"
+          git add -A && git commit -q -m "topics" && git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" video-history
 
       - name: Report a failure on Telegram
         if: failure()

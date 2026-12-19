@@ -132,10 +132,42 @@ def _take_stats(raw: Path) -> tuple[float, float]:
     return _seconds(pcm), gap
 
 
-def _cb_best_take(spoken: str, n_words: int, work: Path, i: int, settings, ta) -> Path:
-    """Generate up to 4 takes, stop at the first healthy one, else keep the least bad."""
-    best, best_err = None, None
-    for take in range(4):
+def _healthy(err_parts: tuple[float, float]) -> bool:
+    spw, gap = err_parts
+    return SEC_PER_WORD[0] <= spw <= SEC_PER_WORD[1] and gap < MAX_PAUSE
+
+
+def _cb_best_take(spoken: str, n_words: int, work: Path, i, settings, ta, takes: int = 4,
+                  split: bool = True) -> Path:
+    """Generate up to `takes` takes, stop at the first healthy one. If none is healthy, read
+    the sentence phrase by phrase (short inputs are far steadier) and keep whichever is better."""
+    best, best_err, best_parts = _cb_takes(spoken, n_words, work, i, settings, ta, takes)
+    phrases = [p for p in re.split(r"(?<=[،,:؛.؟!])\s+", spoken) if p.strip()]
+    if split and not _healthy(best_parts) and len(phrases) > 1:
+        pieces = []
+        for k, ph in enumerate(phrases):
+            nw = len([w for w in ph.split() if display_word(w)])
+            pieces.append(_cb_best_take(ph, nw, work, f"{i}p{k}", settings, ta, takes=3, split=False))
+        joined = work / f"voice_{i}.phrases.wav"
+        inputs, chain = [], ""
+        for k, piece in enumerate(pieces):
+            inputs += ["-i", str(piece)]
+            chain += f"[{k}:a]{TRIM},aresample={SR},apad=pad_dur=0.18[a{k}];"
+        chain += "".join(f"[a{k}]" for k in range(len(pieces))) + f"concat=n={len(pieces)}:v=0:a=1[out]"
+        subprocess.run(["ffmpeg", "-v", "error", "-y", *inputs, "-filter_complex", chain, "-map", "[out]",
+                        "-ac", "1", str(joined)], check=True)
+        secs, gap = _take_stats(joined)
+        spw = secs / max(n_words, 1)
+        err = abs(spw - 0.5) + max(0.0, gap - 0.6)
+        print(f"voice scene {i} phrase by phrase: {spw:.2f} s/word, longest pause {gap:.2f}s")
+        if err < best_err:
+            return joined
+    return best
+
+
+def _cb_takes(spoken: str, n_words: int, work: Path, i, settings, ta, takes: int):
+    best, best_err, best_parts = None, None, (0.0, 9.9)
+    for take in range(takes):
         temp = settings.cb_temperature if take == 0 else max(0.5, settings.cb_temperature - 0.1 * take)
         exag = settings.cb_exaggeration if take < 2 else max(0.45, settings.cb_exaggeration - 0.15)
         wav = _CB_MODEL.generate(spoken, language_id="ar", audio_prompt_path=str(settings.voice_ref),
@@ -147,10 +179,10 @@ def _cb_best_take(spoken: str, n_words: int, work: Path, i: int, settings, ta) -
         print(f"voice scene {i} take {take}: {spw:.2f} s/word, longest pause {gap:.2f}s")
         err = abs(spw - 0.5) + max(0.0, gap - 0.6)
         if best is None or err < best_err:
-            best, best_err = raw, err
-        if SEC_PER_WORD[0] <= spw <= SEC_PER_WORD[1] and gap < MAX_PAUSE:
+            best, best_err, best_parts = raw, err, (spw, gap)
+        if _healthy((spw, gap)):
             break
-    return best
+    return best, best_err, best_parts
 
 
 def _chatterbox(texts: list[str], rate_pct: int, work: Path):
