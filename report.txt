@@ -1,0 +1,5 @@
+bot ok: True makale_makerbot
+chat id shape: 9999999999 length 10 has spaces: False
+getChat: True None None
+chat type: private title: None
+sendMessage: True None None
