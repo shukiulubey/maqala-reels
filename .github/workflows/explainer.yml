@@ -39,6 +39,7 @@ jobs:
           T=$(tr -d ' \r\n' < explainers/CURRENT)
           echo "TOPIC=$T" >> "$GITHUB_ENV"
           python -u explainers/$T/make.py --voice 2>&1 | tee /tmp/explainer-log.txt
+          for f in explainers/$T/out/*.mp4; do python -m maqala.frame "$f"; done
       - name: Save to the previews branch
         if: always()
         run: |

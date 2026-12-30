@@ -103,6 +103,7 @@ jobs:
         run: |
           set -o pipefail
           python -u autovideo/make.py autovideo/out/script.json --voice "$VOICE" --out autovideo/out/video.mp4 2>&1 | tee /tmp/video-log.txt
+          python -m maqala.frame autovideo/out/video.mp4
 
       - name: Send to Telegram
         run: |

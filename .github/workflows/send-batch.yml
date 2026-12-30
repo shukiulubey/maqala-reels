@@ -1,0 +1,36 @@
+name: send-batch
+
+# يرسل كل الفيديوهات المحفوظة في فرع framed إلى تلغرام بالترتيب.
+# captions.txt في ذلك الفرع: كل سطر "اسم_الملف|نص الرسالة". يعمل عند تعديل tools/send-batch.trigger
+on:
+  push:
+    branches: [main]
+    paths: [tools/send-batch.trigger]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  send:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: framed
+          path: framed
+      - name: Send to Telegram
+        env:
+          TG: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          CHAT: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: |
+          cd framed; fail=0
+          while IFS='|' read -r FILE CAPTION; do
+            [ -z "$FILE" ] && continue
+            code=$(curl -s -o /tmp/r.json -w '%{http_code}' -F chat_id="$CHAT" -F supports_streaming=true \
+              --form-string caption="$CAPTION" -F video=@"$FILE" "https://api.telegram.org/bot$TG/sendVideo")
+            echo "$FILE: $code"; [ "$code" = "200" ] || { head -c 300 /tmp/r.json; echo; fail=1; }
+            sleep 3
+          done < <(tr -d '\r' < captions.txt)
+          exit $fail

@@ -74,6 +74,8 @@ def build_video(url: str, *, voice: bool = True, script_file: str | None = None)
     log(f"render {data['duration']:.1f}s")
     out = (work / "reel.mp4").resolve()
     info = render.render(data, track["audio"] if voice else None, out, music_seed=url)
+    from maqala import frame
+    frame.apply(str(out))                     # brand story frame (STORY_FRAME=false to skip)
     (work / "render.json").write_text(json.dumps({**info, "voice": track["engine"]}), encoding="utf-8")
     return work
 
