@@ -1,0 +1,229 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="../../template/fonts.css">
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  html, body { width:1080px; height:1920px; overflow:hidden; background:#FAF8F3; }
+  svg { position:absolute; inset:0; }
+  #cap { position:absolute; left:110px; right:110px; top:1330px; height:200px; display:flex; flex-wrap:wrap;
+         justify-content:center; align-content:center; gap:4px 14px; direction:rtl;
+         font-family:'IBM Plex Sans Arabic'; font-weight:600; font-size:50px; line-height:1.45; color:#073A74; }
+  #cap span { padding:0 8px; border-radius:12px; }
+  #cap .f { opacity:.3; }
+  #cap .n { background:#E9D7B5; }
+</style>
+</head>
+<body>
+<svg id="svg" viewBox="0 0 1080 1920" width="1080" height="1920" xmlns="http://www.w3.org/2000/svg"></svg>
+<div id="cap"></div>
+<script>
+const C = {navy:'#0B4A8F', deep:'#073A74', sky:'#5FA8E0', light:'#A9D3F2', cream:'#FAF8F3', beige:'#E9D7B5', gold:'#D9B66A'};
+const D = window.DATA, S = D.scenes, END = S[S.length - 1].end;
+const svg = document.getElementById('svg'), cap = document.getElementById('cap');
+const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
+const ease = x => { x = clamp(x); return x * x * (3 - 2 * x); };
+const easeOut = x => 1 - Math.pow(1 - clamp(x), 3);
+const back = x => { x = clamp(x); const c = 1.6; return 1 + (c + 1) * Math.pow(x - 1, 3) + c * Math.pow(x - 1, 2); };
+const prog = (t, a, b) => ease((t - a) / Math.max(b - a, 1e-3));
+const lerp = (a, b, k) => a + (b - a) * k;
+const rnd = i => { const x = Math.sin(i * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
+const text = (x, y, s, size, col = C.deep, weight = 800, fam = 'Cairo', extra = '') =>
+  `<text x="${x}" y="${y}" font-family="${fam}" font-weight="${weight}" font-size="${size}" fill="${col}" text-anchor="middle" direction="rtl" ${extra}>${s}</text>`;
+const SH = 'filter="url(#soft)"';
+
+// ---------- fixed layers ----------
+function star8(cx, cy, r) {   // eight-pointed star (two overlapping squares)
+  const p = a => [0, 1, 2, 3].map(k => { const t = a + k * Math.PI / 2; return `${cx + r * Math.cos(t)},${cy + r * Math.sin(t)}`; }).join(' ');
+  return `<polygon points="${p(0)}"/><polygon points="${p(Math.PI / 4)}"/>`;
+}
+const DEFS = `<defs>
+  <filter id="soft" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="10" stdDeviation="14" flood-color="#073A74" flood-opacity=".16"/></filter>
+  <pattern id="geo" width="180" height="180" patternUnits="userSpaceOnUse">
+    <g fill="none" stroke="${C.navy}" stroke-width="2">${star8(90, 90, 52)}${star8(0, 0, 52)}${star8(180, 0, 52)}${star8(0, 180, 52)}${star8(180, 180, 52)}
+      <circle cx="90" cy="90" r="18"/></g></pattern>
+  <clipPath id="frame"><rect x="0" y="0" width="1080" height="1920"/></clipPath>
+  <linearGradient id="lake" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${C.light}"/><stop offset="1" stop-color="${C.sky}"/></linearGradient>
+</defs>`;
+function wave(t, calm = 0) {
+  const layer = (y, amp, len, speed, col, op) => {
+    let d = `M0,1920 L0,${y}`;
+    for (let x = 0; x <= 1080; x += 20) d += ` L${x},${y + amp * (1 - .5 * calm) * Math.sin(x / len * 2 * Math.PI + t * speed)}`;
+    return `<path d="${d} L1080,1920 Z" fill="${col}" opacity="${op}"/>`;
+  };
+  return layer(1700, 26, 520, .9, C.beige, 1) + layer(1745, 22, 430, -1.2, C.sky, .9) + layer(1795, 18, 600, 1.5, C.navy, 1);
+}
+function sparkles(t, seed, n = 7, region = [140, 420, 940, 1250]) {
+  let g = '';
+  for (let j = 0; j < n; j++) {
+    const x = lerp(region[0], region[2], rnd(seed + j)), y = lerp(region[1], region[3], rnd(seed + j + 50));
+    const tw = .5 + .5 * Math.sin(t * 3 + j * 1.7), s = (10 + 14 * rnd(seed + j + 9)) * tw;
+    g += `<path transform="translate(${x},${y - t * 6 % 40})" d="M0,${-s} Q0,0 ${s},0 Q0,0 0,${s} Q0,0 ${-s},0 Q0,0 0,${-s} Z" fill="${C.gold}" opacity="${.4 + .6 * tw}"/>`;
+  }
+  return g;
+}
+// kinetic keyword: pill pops in with a soft bounce
+function keyword(t, s, y = 330) {
+  const k = back((t - s.start - .15) / .55);
+  if (k <= 0) return '';
+  const w = Math.max(380, s.keyword.length * 44 + 120);
+  return `<g transform="translate(540,${y}) scale(${k})" ${SH}><rect x="${-w / 2}" y="-72" width="${w}" height="128" rx="64" fill="${C.navy}"/>
+    ${text(0, 22, s.keyword, 70, C.cream, 900)}</g>`;
+}
+// ---------- illustrations ----------
+function hills(y, col) { return `<path d="M60,${y} Q260,${y - 260} 430,${y - 80} Q560,${y - 300} 700,${y - 90} Q860,${y - 240} 1020,${y} Z" fill="${col}"/>`; }
+function lake(cx, cy, rx, ry, extra = '') { return `<ellipse cx="${cx}" cy="${cy}" rx="${rx}" ry="${ry}" fill="url(#lake)" stroke="${C.deep}" stroke-width="6" ${extra}/>`; }
+function house(x, y, s) {
+  return `<g transform="translate(${x},${y}) scale(${s})"><rect x="-40" y="-50" width="80" height="60" rx="6" fill="${C.cream}" stroke="${C.deep}" stroke-width="5"/>
+    <path d="M-52,-48 L0,-92 L52,-48 Z" fill="${C.navy}"/><rect x="-10" y="-22" width="20" height="32" fill="${C.gold}"/></g>`;
+}
+function cloud(x, y, s, op) {
+  return `<g transform="translate(${x},${y}) scale(${s})" opacity="${op}"><path d="M-150,40 Q-170,-20 -100,-30 Q-90,-100 -10,-90 Q40,-130 90,-70 Q160,-80 160,-10 Q180,40 120,45 Z"
+    fill="${C.light}" fill-opacity=".75" stroke="${C.sky}" stroke-width="5" stroke-dasharray="16 12"/></g>`;
+}
+function bubbles(cx, cy, t, n, spread) {
+  let g = '';
+  for (let j = 0; j < n; j++) {
+    const d = (t * .6 + rnd(j)) % 1;
+    g += `<circle cx="${cx + (rnd(j + 3) - .5) * spread}" cy="${cy - d * 160}" r="${6 + 8 * rnd(j + 7)}" fill="none" stroke="${C.cream}" stroke-width="4" opacity="${1 - d}"/>`;
+  }
+  return g;
+}
+function sheet(x, y, w, h, rot, lines = 5, fill = '#FFFFFF') {
+  let g = `<g transform="translate(${x},${y}) rotate(${rot})"><rect x="${-w / 2}" y="${-h / 2}" width="${w}" height="${h}" rx="10" fill="${fill}" stroke="${C.deep}" stroke-width="5"/>`;
+  for (let k = 0; k < lines; k++) {
+    const ly = -h / 2 + 40 + k * (h - 70) / Math.max(lines - 1, 1);
+    g += `<path d="M${-w / 2 + 28},${ly} L${w / 2 - 28 - (k % 2) * 40},${ly}" stroke="${C.sky}" stroke-width="7" stroke-linecap="round"/>`;
+  }
+  return g + '</g>';
+}
+function flame(x, y, s, t) {
+  const f = 1 + .08 * Math.sin(t * 11) + .05 * Math.sin(t * 7.3), sw = 6 * Math.sin(t * 5);
+  return `<g transform="translate(${x},${y}) scale(${s},${s * f})">
+    <path d="M0,0 C-70,-10 -80,-90 -30,-150 C-30,-110 -5,-100 0,-120 C10,-170 40,-200 ${30 + sw},-250 C70,-170 95,-100 70,-40 C60,-10 30,0 0,0 Z" fill="${C.gold}"/>
+    <path d="M5,-8 C-30,-15 -35,-60 -10,-90 C-5,-70 10,-65 15,-80 C35,-60 45,-30 30,-15 C22,-8 15,-6 5,-8 Z" fill="${C.beige}"/></g>`;
+}
+function book(x, y, w, h, col, title, k) {
+  return `<g transform="translate(${x},${y + (1 - k) * 160}) scale(${k})" opacity="${clamp(k * 1.5)}" ${SH}>
+    <rect x="${-w / 2}" y="${-h / 2}" width="${w}" height="${h}" rx="14" fill="${col}"/>
+    <rect x="${-w / 2}" y="${-h / 2}" width="22" height="${h}" rx="8" fill="${C.deep}" opacity=".35"/>
+    <rect x="${-w / 2 + 30}" y="-40" width="${w - 44}" height="80" rx="12" fill="${C.cream}"/>
+    ${text(8, 13, title, 34, C.deep, 900)}
+    <path d="M${-w / 2 + 50},${h / 2 - 50} L${w / 2 - 30},${h / 2 - 50}" stroke="${C.gold}" stroke-width="6" stroke-linecap="round"/></g>`;
+}
+const ART = [
+  // hook: a pile of manuscripts with a flame beside it, zooming in
+  (t, s) => {
+    const z = lerp(.86, 1.08, prog(t, s.start, s.end + .5));
+    return `<g transform="translate(540,880) scale(${z}) translate(-540,-880)">
+      <circle cx="540" cy="880" r="400" fill="${C.light}" opacity=".45"/>
+      <g ${SH}>${sheet(470, 900, 330, 420, -9, 6)}${sheet(560, 880, 330, 420, 5, 6)}${sheet(520, 920, 330, 420, -1, 6)}</g>
+      ${flame(760, 1150, .95, t)}
+      ${sparkles(t, 5, 5, [260, 520, 820, 760])}</g>`;
+  },
+  // 1924: the last request, a letter slides out of its envelope
+  (t, s) => {
+    const k = easeOut((t - s.start - .2) / 1.0), kf = back((t - s.start - 1.4) / .6);
+    let g = `<g ${SH}><rect x="250" y="${lerp(820, 600, k)}" width="580" height="440" rx="16" fill="#FFFFFF" stroke="${C.deep}" stroke-width="5"/>`;
+    for (let j = 0; j < 5; j++) g += `<path d="M300,${lerp(820, 600, k) + 70 + j * 60} L${780 - (j % 2) * 90},${lerp(820, 600, k) + 70 + j * 60}" stroke="${C.sky}" stroke-width="8" stroke-linecap="round"/>`;
+    g += `</g><g ${SH}><path d="M220,900 L860,900 L860,1260 L220,1260 Z" fill="${C.beige}" stroke="${C.deep}" stroke-width="5"/>
+      <path d="M220,900 L540,1090 L860,900" fill="none" stroke="${C.deep}" stroke-width="5"/>
+      <circle cx="540" cy="1090" r="40" fill="${C.navy}"/><circle cx="540" cy="1090" r="22" fill="none" stroke="${C.gold}" stroke-width="5"/></g>`;
+    if (kf > 0) g += `<g transform="translate(720,640) scale(${kf * .45})">${flame(0, 120, 1, t)}</g>`;
+    const ky = back((t - s.start - .5) / .6);
+    if (ky > 0) g += `<g transform="translate(540,520) scale(${ky})">${text(0, 0, '1924', 150, C.navy, 900, 'Cairo', 'direction="ltr"')}</g>`;
+    return g;
+  },
+  // three novels saved from the fire pop up one by one
+  (t, s) => {
+    const len = s.speech_end - s.start, at = f => back((t - s.start - len * f) / .6);
+    let g = `<rect x="150" y="1180" width="780" height="26" rx="13" fill="${C.deep}"/>`;
+    g += book(775, 960, 205, 380, C.navy, 'المحاكمة', at(.3));
+    g += book(540, 960, 205, 380, C.sky, 'القلعة', at(.5));
+    g += book(305, 960, 205, 380, C.gold, 'أمريكا', at(.68));
+    return g + sparkles(t, 44, 7, [180, 560, 900, 760]);
+  },
+  // ninety percent burned, what survived glows
+  (t, s) => {
+    const k = prog(t, s.start + .3, s.start + 3.2), R = 270, cx = 540, cy = 900, C2 = 2 * Math.PI * R;
+    let g = `<g ${SH}><circle cx="${cx}" cy="${cy}" r="${R}" fill="none" stroke="${C.light}" stroke-width="70"/>
+      <circle cx="${cx}" cy="${cy}" r="${R}" fill="none" stroke="${C.beige}" stroke-width="70" stroke-dasharray="${C2 * .9 * k} ${C2}" transform="rotate(-90 ${cx} ${cy})"/>
+      <circle cx="${cx}" cy="${cy}" r="${R}" fill="none" stroke="${C.navy}" stroke-width="70" stroke-dasharray="${C2 * .1 * prog(t, s.start + 3, s.start + 3.8)} ${C2}" transform="rotate(${-90 + 324} ${cx} ${cy})"/>
+      <circle cx="${cx}" cy="${cy}" r="${R - 60}" fill="${C.cream}"/></g>`;
+    g += text(cx, cy + 40, Math.round(90 * k) + '%', 140, C.navy, 900, 'Cairo', 'direction="ltr"') + text(cx, cy + 110, 'أُحرق بيده', 44, C.sky, 800);
+    const kl = back((t - s.start - 3.6) / .6);
+    if (kl > 0) g += `<g transform="translate(540,1250) scale(${kl})" ${SH}><rect x="-210" y="-58" width="420" height="104" rx="52" fill="${C.gold}"/>${text(0, 14, '10% نجت للعالم', 48, C.deep, 900)}</g>`;
+    for (let j = 0; j < 6; j++) {                        // ash flakes drifting up
+      const d = (t * .35 + rnd(j + 20)) % 1;
+      g += `<rect x="${300 + rnd(j + 4) * 480}" y="${700 - d * 260}" width="24" height="30" rx="4" fill="${C.beige}" opacity="${.8 * (1 - d)}" transform="rotate(${d * 120 + j * 30} ${312 + rnd(j + 4) * 480} ${715 - d * 260})"/>`;
+    }
+    return g + sparkles(t, 90, 5, [380, 1150, 700, 1320]);
+  },
+  // call to action: pinned highlight + pointing arrow
+  (t, s) => {
+    const k = back((t - s.start - .2) / .7), ka = prog(t, s.start + .6, s.start + 1.1), bob = Math.sin(t * 5) * 12;
+    let g = '';
+    if (k > 0) g += `<g transform="translate(540,800) scale(${k})" ${SH}>
+      <circle r="190" fill="none" stroke="${C.gold}" stroke-width="16"/><circle r="166" fill="${C.cream}" stroke="${C.beige}" stroke-width="6"/>
+      <circle r="140" fill="${C.navy}"/>
+      <path d="M-70,-50 L0,-30 L70,-50 L70,60 L0,80 L-70,60 Z" fill="${C.cream}"/><path d="M0,-30 L0,80" stroke="${C.navy}" stroke-width="6"/>
+      <path d="M-50,-15 L-15,-5 M-50,10 L-15,20 M15,-5 L50,-15 M15,20 L50,10" stroke="${C.sky}" stroke-width="6" stroke-linecap="round"/></g>`;
+    if (ka > 0) g += `<g opacity="${ka}">${text(540, 1130, 'اقرأ المقال', 92, C.navy, 900)}
+      <g transform="translate(${905 + bob},1100) rotate(180)"><path d="M0,0 L70,0 M40,-30 L70,0 L40,30" fill="none" stroke="${C.gold}" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/></g>
+      ${text(540, 1200, D.article, 34, C.sky, 600, 'IBM Plex Sans Arabic', 'direction="ltr"')}</g>`;
+    return g + sparkles(t, 70, 6, [180, 560, 900, 1050]);
+  },
+];
+
+// ---------- captions ----------
+function pages(words) {
+  const n = Math.ceil(words.length / 6) || 1, size = Math.ceil(words.length / n), out = [];
+  for (let i = 0; i < words.length; i += size) out.push(words.slice(i, i + size));
+  return out;
+}
+const PAGES = S.map(s => pages(s.words));
+function captions(t, si) {
+  if (si < 0 || t > S[si].speech_end + .6) { cap.innerHTML = ''; return; }
+  const ps = PAGES[si];
+  if (!ps.length) { cap.innerHTML = ''; return; }
+  let p = ps[0];
+  for (const q of ps) if (t >= q[0].t0 - .05) p = q;
+  cap.innerHTML = p.map(w => `<span class="${t < w.t0 ? 'f' : (t < w.t1 ? 'n' : '')}">${w.w}</span>`).join('');
+}
+
+// ---------- scene composition with slide transitions ----------
+const TR = .5;
+function sceneLayer(t, i) {
+  const s = S[i], push = lerp(1, 1.05, prog(t, s.start, s.end)), calm = i === S.length - 1;
+  const body = ART[i](t, s) + (calm ? '' : sparkles(t, i * 13, 6)) + keyword(t, s, i === 0 ? 300 : 330);
+  return `<g transform="translate(540,900) scale(${push}) translate(-540,-900)">${body}</g>`;
+}
+function frame(t) {
+  let out = `${DEFS}<rect width="1080" height="1920" fill="${C.cream}"/><rect width="1080" height="1920" fill="url(#geo)" opacity=".05"/>`;
+  if (t >= END) {                                            // logo card
+    const k = prog(t, END, END + .9), k2 = prog(t, END + .6, END + 1.4);
+    out += wave(t, 1) + `<g opacity="${k}" transform="translate(540,880) scale(${lerp(.92, 1, k)})">${text(0, 0, 'المقالة', 190, C.navy, 700, 'Noto Naskh Arabic')}</g>
+      <g opacity="${k2}"><rect x="${540 - 150 * k2}" y="960" width="${300 * k2}" height="6" rx="3" fill="${C.gold}"/>${text(540, 1050, D.tagline, 54, C.gold, 700, 'IBM Plex Sans Arabic')}</g>`;
+    svg.innerHTML = out; cap.innerHTML = ''; return;
+  }
+  let si = S.length - 1;
+  for (let i = 0; i < S.length; i++) if (t < S[i].end) { si = i; break; }
+  const s = S[si], lt = t - s.start;
+  if (si > 0 && lt < TR) {                                   // slide: old scene leaves right, new enters from the left
+    const k = easeOut(lt / TR);
+    out += `<g transform="translate(${1080 * k},0)" opacity="${1 - k}">${sceneLayer(t, si - 1)}</g>`;
+    out += `<g transform="translate(${-1080 * (1 - k)},0)">${sceneLayer(t, si)}</g>`;
+    out += `<rect x="${lerp(-200, 1080, k)}" y="0" width="120" height="1920" fill="${C.light}" opacity="${.35 * (1 - Math.abs(2 * k - 1))}" transform="skewX(-12)"/>`;
+  } else out += sceneLayer(t, si);
+  out += wave(t, si === S.length - 1 ? 1 : 0);
+  out += `<g opacity=".9">${text(540, 1870, 'المقالة', 44, C.cream, 700, 'Noto Naskh Arabic')}</g>`;
+  svg.innerHTML = out;
+  captions(t, si);
+}
+window.render = frame;
+frame(0);
+window.READY = true;
+</script>
+</body>
+</html>
