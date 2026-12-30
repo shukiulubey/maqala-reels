@@ -22,9 +22,9 @@ import requests
 API = "https://generativelanguage.googleapis.com/v1beta"
 TYPES = {"hook", "number", "icons", "compare", "steps", "fraction", "quote", "outro"}
 HARAKAT = re.compile(r"[\u064B-\u0652\u0670]")
-WORDS_MIN, WORDS_MAX = 70, 100
+WORDS_MIN, WORDS_MAX = 45, 75   # 30-40 s with the user's voice
 
-PROMPT = """أنت كاتب فيديوهات قصيرة علمية وتاريخية جذابة لموقع «المقالة». اكتب نص فيديو عمودي أقل من دقيقة عن:
+PROMPT = """أنت كاتب فيديوهات قصيرة علمية وتاريخية جذابة لموقع «المقالة». اكتب نص فيديو عمودي مدته بين 30 و40 ثانية عن:
 «{topic}»
 
 القواعد:
@@ -32,11 +32,12 @@ PROMPT = """أنت كاتب فيديوهات قصيرة علمية وتاريخ�
 - المشهد الأول hook: خطّاف خاطف يثير الفضول من أول ثانية (مفارقة أو سؤال صادم أو نتيجة مدهشة)، بلا «مرحباً» ولا «في هذا الفيديو».
   الخطّاف يجب أن يكون صحيحاً حرفياً: مفاجئ لكن بلا مبالغة ولا تهويل (لا «بُني بالذهب» إن لم يكن كذلك فعلاً).
 - اختر من الموضوع تفاصيل محددة ومدهشة (أسماء، أماكن، أرقام موثّقة) بدل العبارات العامة مثل «رمز للحضارة».
-- المشهد الأخير outro: خاتمة تربط القصة بحياة المشاهد، ثم «تابعنا لقصص أكثر».
-- 6 أو 7 مشاهد، ومجموع كلمات spoken في كل المشاهد بين {wmin} و{wmax} كلمة.
+- بعد الخطّاف 3 مشاهد بالضبط، كل مشهد فكرة رئيسية واحدة.
+- المشهد الأخير outro: جملة ختامية قصيرة جداً (≤ 10 كلمات) تدعو لمتابعة موقع «المقالة».
+- 5 مشاهد بالضبط، ومجموع كلمات spoken في كل المشاهد بين {wmin} و{wmax} كلمة.
 - spoken: ما يُقرأ بصوت عالٍ، مشكول تشكيلاً كاملاً صحيحاً (حركات الإعراب أيضاً)، والأرقام مكتوبة بالحروف.
 - الحقائق والأرقام والتواريخ يجب أن تكون معروفة وموثّقة. لا تخترع أرقاماً ولا اقتباسات. إن لم تكن متأكداً فلا تذكر الرقم.
-- heading: عنوان المشهد على الشاشة، من 2 إلى 5 كلمات، بلا تشكيل.
+- heading: كلمة مفتاحية تظهر على الشاشة، من 1 إلى 4 كلمات قصيرة، بلا تشكيل.
 - icon وكل أيقونة: رمز إيموجي واحد يعبّر عن الفكرة (مثل 🧼 👨‍⚕️ 🏥 🦠 📉 💡 🌍).
 - اختر type لكل مشهد من: hook, number, icons, compare, steps, fraction, quote, outro، بحسب ما يناسب الفكرة:
   number: رقم أو تاريخ لافت → value (مثل "1847" أو "10%") و label قصير.
@@ -85,8 +86,8 @@ def _ask(key: str, model: str, prompt: str) -> dict:
 def _problems(s: dict) -> list[str]:
     out = []
     scenes = s.get("scenes") or []
-    if not 5 <= len(scenes) <= 8:
-        out.append(f"عدد المشاهد {len(scenes)}، المطلوب 6 أو 7")
+    if not 5 <= len(scenes) <= 6:
+        out.append(f"عدد المشاهد {len(scenes)}، المطلوب 5")
     if scenes and scenes[0].get("type") != "hook":
         out.append("المشهد الأول يجب أن يكون hook")
     if scenes and scenes[-1].get("type") != "outro":
@@ -110,7 +111,7 @@ def _clean(s: dict) -> dict:
             x["type"] = "icons"
             x["items"] = [{"icon": x.get("icon") or "💡", "label": x.get("heading") or ""}]
         x["spoken"] = re.sub(r"\s+", " ", x["spoken"]).strip()
-        x["heading"] = HARAKAT.sub("", x.get("heading") or "")[:40]
+        x["heading"] = " ".join(HARAKAT.sub("", x.get("heading") or "").split()[:4])[:30]
         x.setdefault("icon", "💡")
     return s
 

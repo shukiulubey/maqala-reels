@@ -19,6 +19,9 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 
+TAGLINE = "حيث المعرفة أجمل"
+END_CARD = 3.0   # seconds of logo card after the last scene
+
 VOICES = {
     # reference recording, expressiveness, cfg, temperature
     "user": ("assets/voice/ref_user.wav", "0.5", "0.5", "0.7"),
@@ -88,12 +91,20 @@ def main() -> int:
     track = lib.make_track([s["spoken"] for s in script["scenes"]], voice, work)
     if voice:
         lib.align_to_audio(track)
+    track["duration"] = round(track["duration"] + END_CARD, 3)     # logo + tagline at the end
     (out.parent / "track.json").write_text(json.dumps(track, ensure_ascii=False, indent=1), encoding="utf-8")
     print(f"duration {track['duration']:.1f}s, engine {track.get('engine')}")
-    params = [{k: v for k, v in s.items() if k != "spoken"} for s in script["scenes"]]
-    audio = lib.mute_tails(track, work) if voice else None
+    params = [{**{k: v for k, v in s.items() if k != "spoken"}, "keyword": s.get("heading") or ""}
+              for s in script["scenes"]]
+    audio = None
+    if voice:
+        audio = lib.mix(lib.mute_tails(track, work), lib.music(track["duration"], work / "pad.wav"),
+                        track["duration"], work / "final_audio.wav")
+    article = (script.get("article") or "").replace("https://", "").replace("http://", "")
     lib.render(HERE / "template.html", script["title"], track, audio, out,
-               extra={"icons": icon_svgs(collect_emojis(script))}, scene_params=params)
+               extra={"icons": icon_svgs(collect_emojis(script)), "tagline": TAGLINE, "endCard": END_CARD,
+                      "article": article or "elmakale.net.sy", "cta": "اقرأ المقال" if article else "تابع المقالة"},
+               scene_params=params)
     print("done:", out)
     return 0
 

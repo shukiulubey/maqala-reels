@@ -173,3 +173,37 @@ def main(here: Path, title: str, scenes: list[str], name: str) -> int:
     render(here / "explainer.html", title, track, audio, out)
     print("done:", out)
     return 0
+
+
+# soft original pad (A minor → F → C → G), generated here, so no music licence is involved
+PAD = ("aevalsrc='0.06*(sin(2*PI*{a}*t)+0.7*sin(2*PI*{b}*t)+0.5*sin(2*PI*{c}*t))"
+       "*(0.6+0.4*sin(2*PI*0.25*t))':s=44100:d=4")
+CHORDS = [(220.0, 261.63, 329.63), (174.61, 220.0, 261.63), (196.0, 261.63, 329.63), (196.0, 246.94, 293.66)]
+
+
+def music(duration: float, out: Path) -> Path:
+    parts = out.parent / "pad_parts"
+    parts.mkdir(exist_ok=True)
+    files = []
+    for k, (a, b, c) in enumerate(CHORDS):
+        f = parts / f"c{k}.wav"
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", PAD.format(a=a, b=b, c=c),
+                        "-af", "afade=t=in:d=1.2,afade=t=out:st=2.6:d=1.4", str(f)], check=True)
+        files.append(f)
+    loops = int(duration // 4) + 2
+    lst = parts / "list.txt"
+    lst.write_text("".join(f"file '{files[k % 4].name}'\n" for k in range(loops)))
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "concat", "-safe", "0", "-i", str(lst),
+                    "-af", f"lowpass=f=1800,aecho=0.8:0.6:120:0.35,atrim=0:{duration:.2f},"
+                           f"afade=t=out:st={duration - 2:.2f}:d=2", str(out)], check=True)
+    return out
+
+
+def mix(voice: str, pad: Path, duration: float, out: Path) -> str:
+    """Music ducked under the voice (sidechain), padded to the full length with the logo card."""
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", voice, "-i", str(pad), "-filter_complex",
+                    f"[0:a]aresample=44100,apad=whole_dur={duration:.2f},asplit=2[v][sc];"
+                    "[1:a]volume=0.55[m];[m][sc]sidechaincompress=threshold=0.02:ratio=8:attack=20:release=400[md];"
+                    "[v][md]amix=inputs=2:duration=first:normalize=0[out]",
+                    "-map", "[out]", "-ac", "2", str(out)], check=True)
+    return str(out)

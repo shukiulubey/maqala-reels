@@ -15,6 +15,7 @@ import datetime as dt
 import fcntl
 import hashlib
 import json
+import os
 import shutil
 import sys
 import time
@@ -73,7 +74,11 @@ def build_video(url: str, *, voice: bool = True, script_file: str | None = None)
     (work / "data.json").write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
     log(f"render {data['duration']:.1f}s")
     out = (work / "reel.mp4").resolve()
-    info = render.render(data, track["audio"] if voice else None, out, music_seed=url)
+    if os.environ.get("REEL_STYLE", "editorial") == "classic":
+        info = render.render(data, track["audio"] if voice else None, out, music_seed=url)
+    else:                                     # brand editorial look, same as the daily videos
+        from maqala import editorial
+        info = editorial.render(script, track, article, track["audio"] if voice else None, out)
     from maqala import frame
     frame.apply(str(out))                     # brand story frame (STORY_FRAME=false to skip)
     (work / "render.json").write_text(json.dumps({**info, "voice": track["engine"]}), encoding="utf-8")

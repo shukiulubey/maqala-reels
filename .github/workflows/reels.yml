@@ -112,6 +112,7 @@ jobs:
           pip install -q chatterbox-tts==0.1.7 -r requirements.txt
           pip install -q onnxruntime tqdm && pip install -q --no-deps catt-tashkeel==1.0.2
           python -m playwright install --with-deps chromium
+          mkdir -p /tmp/openmoji && cd /tmp/openmoji && npm pack openmoji@17.0.0 --silent && tar -xzf openmoji-17.0.0.tgz package/color/svg package/data/openmoji.json
 
       - name: Write config from secrets
         working-directory: app
@@ -160,6 +161,7 @@ jobs:
       - name: Make reels
         working-directory: app
         env:
+          OPENMOJI_DIR: /tmp/openmoji/package
           PREVIEW_URL: ${{ github.event.inputs.url }}
         run: |
           if [ -n "$PREVIEW_URL" ]; then

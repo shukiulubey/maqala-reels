@@ -18,9 +18,9 @@ import re
 
 from .config import settings
 
-WORDS_MIN, WORDS_MAX = 80, 112  # ~50s at a natural pace: no speeding the voice up
+WORDS_MIN, WORDS_MAX = 45, 62  # ~35 s + 3 s logo card: the editorial 30-40 s format
 # Used on the "too long" retry (reel.py asks for a tighter rewrite): aim lower.
-SHORT_WORDS_MIN, SHORT_WORDS_MAX = 60, 85
+SHORT_WORDS_MIN, SHORT_WORDS_MAX = 38, 52
 
 _SENT_SPLIT = re.compile(r"(?<=[.؟!])\s+")
 _DIGIT = re.compile(r"[0-9٠-٩]")
@@ -230,7 +230,7 @@ def generate(article: dict, extra_instruction: str = "") -> dict:
         raise ScriptError("لا يوجد عنوان للمقالة")
     tight = bool(extra_instruction)  # reel.py asks for this when the first script ran too long
     words_min, words_max = (SHORT_WORDS_MIN, SHORT_WORDS_MAX) if tight else (WORDS_MIN, WORDS_MAX)
-    max_scenes = 3 if tight else 4
+    max_scenes = 3                     # hook + three ideas + call to action
 
     sentences = _sentences(article.get("text") or "")
     if not sentences:
