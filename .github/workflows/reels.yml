@@ -30,7 +30,7 @@ permissions:
 jobs:
   run:
     runs-on: ubuntu-latest
-    timeout-minutes: 75
+    timeout-minutes: 120
     env:
       STATE_KEY: ${{ secrets.STATE_KEY || secrets.TELEGRAM_BOT_TOKEN }}
     steps:
@@ -98,6 +98,11 @@ jobs:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ hashFiles('app/requirements.txt') }}
 
+      - name: Cache pip downloads (torch and friends are large; slow mirrors otherwise cost ~20 min)
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/pip
+          key: pip-cpu-torch260-cb017-v1
       - name: Cache the voice model
         uses: actions/cache@v4
         with:
@@ -108,11 +113,11 @@ jobs:
         working-directory: app
         run: |
           command -v ffmpeg >/dev/null || (sudo apt-get update -y && sudo apt-get install -y --no-install-recommends ffmpeg)
-          pip install -q torch==2.6.0 torchaudio==2.6.0 --index-url https://download.pytorch.org/whl/cpu
+          pip install -q --progress-bar off torch==2.6.0 torchaudio==2.6.0 --index-url https://download.pytorch.org/whl/cpu
           pip install -q chatterbox-tts==0.1.7 -r requirements.txt
           pip install -q onnxruntime tqdm && pip install -q --no-deps catt-tashkeel==1.0.2
           python -m playwright install --with-deps chromium
-          mkdir -p /tmp/openmoji && cd /tmp/openmoji && npm pack openmoji@17.0.0 --silent && tar -xzf openmoji-17.0.0.tgz package/color/svg package/data/openmoji.json
+          mkdir -p /tmp/openmoji && cd /tmp/openmoji && timeout 300 npm pack openmoji@17.0.0 --silent && tar -xzf openmoji-17.0.0.tgz package/color/svg package/data/openmoji.json
 
       - name: Write config from secrets
         working-directory: app
