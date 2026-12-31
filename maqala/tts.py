@@ -12,6 +12,9 @@ from __future__ import annotations
 import asyncio
 import re
 import shutil
+import dataclasses
+import hashlib
+import os
 import subprocess
 from pathlib import Path
 
@@ -185,6 +188,30 @@ def _cb_takes(spoken: str, n_words: int, work: Path, i, settings, ta, takes: int
     return best, best_err, best_parts
 
 
+# A little more life on the hook, the steady base for the ideas, warmth on the outro.
+# TONE_STYLE=off reads every scene with the same settings.
+TONE = {"hook": (+0.15, -0.05), "body": (0.0, 0.0), "outro": (+0.05, 0.0)}   # (exaggeration, cfg)
+
+
+def _styled(settings, role: str):
+    if os.environ.get("TONE_STYLE", "on").lower() in ("off", "0", "false", "no"):
+        return settings
+    dx, dc = TONE[role]
+    return dataclasses.replace(settings, cb_exaggeration=round(min(0.8, settings.cb_exaggeration + dx), 2),
+                               cb_cfg=round(max(0.3, settings.cb_cfg + dc), 2))
+
+
+def _outro_cache(spoken: str, settings) -> Path | None:
+    """The closing line is the same in every video: keep one good take of it (per voice and
+    settings) in VOICE_CACHE, so it never stumbles and costs no time after the first run."""
+    root = os.environ.get("VOICE_CACHE", str(Path.home() / ".cache" / "maqala-voice"))
+    if not root or not settings.voice_ref.exists():
+        return None
+    h = hashlib.sha1(settings.voice_ref.read_bytes())
+    h.update(f"{spoken}|{settings.cb_exaggeration}|{settings.cb_cfg}|{settings.cb_temperature}".encode())
+    return Path(root) / f"outro-{h.hexdigest()[:16]}.wav"
+
+
 def _chatterbox(texts: list[str], rate_pct: int, work: Path):
     """Each scene is generated once; a later speed-up only re-times the cached audio."""
     global _CB_MODEL
@@ -197,6 +224,7 @@ def _chatterbox(texts: list[str], rate_pct: int, work: Path):
         torch.set_num_threads(max(1, torch.get_num_threads()))
         _CB_MODEL = ChatterboxMultilingualTTS.from_pretrained(device="cpu")
     import torchaudio as ta
+    from . import pronounce
     out = []
     for i, text in enumerate(texts):
         raw = _CB_CACHE.get((i, text))
@@ -206,7 +234,23 @@ def _chatterbox(texts: list[str], rate_pct: int, work: Path):
                 from .tashkeel import diacritize
                 spoken = diacritize(text)
                 print("tashkeel:", spoken)
-            raw = _cb_best_take(spoken, len([w for w in text.split() if display_word(w)]), work, i, settings, ta)
+            spoken = pronounce.apply(spoken)
+            n_words = len([w for w in text.split() if display_word(w)])
+            role = "hook" if i == 0 else ("outro" if i == len(texts) - 1 and len(texts) > 2 else "body")
+            styled = _styled(settings, role)
+            cached = _outro_cache(spoken, styled) if role == "outro" else None
+            if cached and cached.exists():
+                raw = work / f"voice_{i}.cached.wav"
+                shutil.copy(cached, raw)
+                print(f"voice scene {i}: reused the saved outro take")
+            else:
+                raw = _cb_best_take(spoken, n_words, work, i, styled, ta)
+                if cached:
+                    secs, gap = _take_stats(raw)
+                    if _healthy((secs / max(n_words, 1), gap)):
+                        cached.parent.mkdir(parents=True, exist_ok=True)
+                        shutil.copy(raw, cached)
+                        print(f"voice scene {i}: outro take saved for next time")
             _CB_CACHE[(i, text)] = raw
         af = TRIM + (f",atempo={1 + rate_pct / 100:.3f}" if rate_pct > 0 else "")
         fixed = work / f"voice_{i}.wav"

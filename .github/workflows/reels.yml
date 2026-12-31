@@ -98,6 +98,12 @@ jobs:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ hashFiles('app/requirements.txt') }}
 
+      - name: Saved voice takes (the fixed outro line)
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/maqala-voice
+          key: maqala-voice-${{ github.run_id }}
+          restore-keys: maqala-voice-
       - name: Cache pip downloads (torch and friends are large; slow mirrors otherwise cost ~20 min)
         uses: actions/cache@v4
         with:

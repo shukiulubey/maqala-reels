@@ -10,13 +10,17 @@
   #cap { position:absolute; left:110px; right:110px; top:1330px; height:200px; display:flex; flex-wrap:wrap;
          justify-content:center; align-content:center; gap:4px 14px; direction:rtl;
          font-family:'IBM Plex Sans Arabic'; font-weight:600; font-size:50px; line-height:1.45; color:#073A74; }
-  #cap span { padding:0 8px; border-radius:12px; }
+  #cap span { padding:0 8px; border-radius:12px; display:inline-block; }
   #cap .f { opacity:.3; }
   #cap .n { background:#E9D7B5; }
+  #cap .k { color:#0B4A8F; font-weight:800; box-shadow: inset 0 -12px 0 rgba(217,182,106,.55); }
+  #cap .k.n { background:#D9B66A; color:#073A74; box-shadow:none; transform:scale(1.12); }
+  #grain { position:absolute; inset:0; pointer-events:none; opacity:.07; mix-blend-mode:multiply; background-size:256px 256px; }
 </style>
 </head>
 <body>
 <svg id="svg" viewBox="0 0 1080 1920" width="1080" height="1920" xmlns="http://www.w3.org/2000/svg"></svg>
+<div id="grain"></div>
 <div id="cap"></div>
 <script>
 const C = {navy:'#0B4A8F', deep:'#073A74', sky:'#5FA8E0', light:'#A9D3F2', cream:'#FAF8F3', beige:'#E9D7B5', gold:'#D9B66A'};
@@ -221,13 +225,24 @@ function pages(words) {
   return out;
 }
 const PAGES = S.map(s => pages(s.words));
+// words the viewer should catch: the scene's keyword and spoken numbers
+const NUMW = /^(واحد|اثن|ثلاث|أربع|اربع|خمس|ست|سبع|ثماني|ثمان|تسع|عشر|مئ|مائ|ألف|الف|آلاف|مليون|ملايين|مليار)/;
+const norm = w => { w = w.replace(/[«»"'.,،؛:؟!()]/g, ''); for (let k = 0; k < 2 && w.length > 3 && 'وفبلك'.includes(w[0]); k++) w = w.slice(1);
+                    return w.replace(/^ال/, ''); };
+const keyText = s => [s.keyword, s.label, s.text, ...(s.items || []).map(i => i.label), s.left && s.left.label, s.right && s.right.label].filter(Boolean).join(' ');
+const KEYS = S.map(s => keyText(s).split(/\s+/).map(norm).filter(w => w.length > 2 && !['التي', 'الذي', 'على', 'إلى', 'من', 'في'].includes(w)));
+function isKey(w, si) {
+  const n = norm(w);
+  if (/\d/.test(n) || (/\d/.test(String(S[si].value || '')) && NUMW.test(n))) return true;
+  return KEYS[si].some(k => k === n || (k.length > 3 && n.length > 3 && (n.startsWith(k) || k.startsWith(n))));
+}
 function captions(t, si) {
   if (si < 0 || t > S[si].speech_end + .6) { cap.innerHTML = ''; return; }
   const ps = PAGES[si];
   if (!ps.length) { cap.innerHTML = ''; return; }
   let p = ps[0];
   for (const q of ps) if (t >= q[0].t0 - .05) p = q;
-  cap.innerHTML = p.map(w => `<span class="${t < w.t0 ? 'f' : (t < w.t1 ? 'n' : '')}">${w.w}</span>`).join('');
+  cap.innerHTML = p.map(w => `<span class="${t < w.t0 ? 'f' : (t < w.t1 ? 'n' : '')}${isKey(w.w, si) ? ' k' : ''}">${w.w}</span>`).join('');
 }
 
 // ---------- scene composition with slide transitions ----------
@@ -238,7 +253,7 @@ function sceneLayer(t, i) {
   return `<g transform="translate(540,900) scale(${push}) translate(-540,-900)">${body}</g>`;
 }
 function frame(t) {
-  let out = `${DEFS}<rect width="1080" height="1920" fill="${C.cream}"/><rect width="1080" height="1920" fill="url(#geo)" opacity=".05"/>`;
+  let out = `${DEFS}<rect width="1080" height="1920" fill="${C.cream}"/><g transform="translate(${(Math.sin(t * .25) * 18).toFixed(1)},${(-(t * 7) % 180).toFixed(1)})"><rect x="-180" y="0" width="1440" height="2280" fill="url(#geo)" opacity=".05"/></g>`;
   if (t >= END) {                                            // logo card
     const k = prog(t, END, END + .9), k2 = prog(t, END + .6, END + 1.4);
     out += wave(t, 1) + `<g opacity="${k}" transform="translate(540,880) scale(${lerp(.92, 1, k)})">${text(0, 0, 'المقالة', 190, C.navy, 700, 'Noto Naskh Arabic')}</g>
@@ -259,6 +274,14 @@ function frame(t) {
   svg.innerHTML = out;
   captions(t, si);
 }
+(function grain() {                       // fine paper grain, drawn once
+  const c = document.createElement('canvas'); c.width = c.height = 256;
+  const g = c.getContext('2d'), im = g.createImageData(256, 256);
+  let seed = 9; const r = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (let i = 0; i < im.data.length; i += 4) { const v = 150 + r() * 105; im.data[i] = im.data[i + 1] = im.data[i + 2] = v; im.data[i + 3] = 255; }
+  g.putImageData(im, 0, 0);
+  document.getElementById('grain').style.backgroundImage = `url(${c.toDataURL()})`;
+})();
 window.render = frame;
 frame(0);
 window.READY = true;

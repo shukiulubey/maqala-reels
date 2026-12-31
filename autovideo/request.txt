@@ -1,2 +1,2 @@
-كيف تعرف الطيور المهاجرة طريقها عبر آلاف الكيلومترات
+autovideo/samples/birds.json
 user

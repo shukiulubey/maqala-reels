@@ -50,6 +50,8 @@ PROMPT = """أنت كاتب فيديوهات قصيرة علمية وتاريخ�
 
 أعد JSON فقط بهذا الشكل:
 {{"title": "عنوان الفيديو ≤ 6 كلمات بلا تشكيل",
+  "mood": "calm | mystery | history | science  (مزاج الموسيقى: هادئ، غموض، تاريخ، علوم)",
+  "ambience": "none | water | wind | rain | fire | night | space | city  (صوت خلفية خافت يناسب المكان، أو none)",
   "scenes": [{{"type": "hook", "spoken": "…", "heading": "…", "icon": "…"}}, …]}}"""
 
 
@@ -105,6 +107,8 @@ def _problems(s: dict) -> list[str]:
 
 def _clean(s: dict) -> dict:
     s["title"] = HARAKAT.sub("", s.get("title") or "")[:60]
+    s["mood"] = s.get("mood") if s.get("mood") in ("calm", "mystery", "history", "science") else "calm"
+    s["ambience"] = s.get("ambience") if s.get("ambience") in ("water", "wind", "rain", "fire", "night", "space", "city") else "none"
     for x in s["scenes"]:
         if x.get("type") == "quote" and not (x.get("by") and x.get("text")):
             # a "quote" without a real source is not a quote: show it as a plain icon card

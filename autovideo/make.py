@@ -21,6 +21,8 @@ ROOT = HERE.parent
 
 TAGLINE = "حيث المعرفة أجمل"
 END_CARD = 3.0   # seconds of logo card after the last scene
+# the closing line is always the same, so one good take of it is saved and reused (see tts._outro_cache)
+OUTRO_SPOKEN = "تَابِعُوا مَوْقِعَ الْمَقَالَةِ، حَيْثُ الْمَعْرِفَةُ أَجْمَلُ."
 
 VOICES = {
     # reference recording, expressiveness, cfg, temperature
@@ -67,6 +69,18 @@ def collect_emojis(script: dict) -> set[str]:
     return found
 
 
+def sound_mix(lib, track: dict, params: list[dict], script: dict, work: Path) -> str:
+    """Voice + mood music + topic ambience + effects on the animation, at -14 LUFS."""
+    from maqala import sound
+    dur, end_at = track["duration"], track["duration"] - END_CARD
+    pad = sound.music(dur, work / "pad.wav", script.get("mood") or "calm")
+    amb = sound.ambience(script.get("ambience") or "none", dur, work / "amb.wav")
+    fx = sound.sfx(track["scenes"], params, dur, end_at, work / "sfx.wav")
+    print(f"sound: mood {script.get('mood') or 'calm'}, ambience {script.get('ambience') or 'none'}")
+    return sound.mix(lib.mute_tails(track, work), pad, dur, work / "final_audio.wav",
+                     effects=fx, amb=amb, end_card_at=end_at)
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("script")
@@ -88,6 +102,8 @@ def main() -> int:
     work = out.parent / "work"
     work.mkdir(parents=True, exist_ok=True)
     voice = not args.silent
+    if script["scenes"] and script["scenes"][-1].get("type") == "outro" and os.environ.get("FIXED_OUTRO", "on") != "off":
+        script["scenes"][-1]["spoken"] = OUTRO_SPOKEN
     track = lib.make_track([s["spoken"] for s in script["scenes"]], voice, work)
     if voice:
         lib.align_to_audio(track)
@@ -98,8 +114,12 @@ def main() -> int:
               for s in script["scenes"]]
     audio = None
     if voice:
-        audio = lib.mix(lib.mute_tails(track, work), lib.music(track["duration"], work / "pad.wav"),
-                        track["duration"], work / "final_audio.wav")
+        try:
+            audio = sound_mix(lib, track, params, script, work)
+        except Exception as e:      # effects are a bonus: fall back to voice + plain music
+            print("sound design failed, plain mix:", e)
+            audio = lib.mix(lib.mute_tails(track, work), lib.music(track["duration"], work / "pad.wav"),
+                            track["duration"], work / "final_audio.wav")
     article = (script.get("article") or "").replace("https://", "").replace("http://", "")
     lib.render(HERE / "template.html", script["title"], track, audio, out,
                extra={"icons": icon_svgs(collect_emojis(script)), "tagline": TAGLINE, "endCard": END_CARD,

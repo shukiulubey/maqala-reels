@@ -43,6 +43,16 @@ WEAK = {"في", "من", "على", "إلى", "الى", "عن", "مع", "و", "أ�
         "بين", "حول", "عند", "منذ", "ثم", "أن", "إن", "لا", "ما", "حتى", "خلال", "ضد", "نحو"}
 
 
+def _mood(text: str) -> str:
+    if re.search(r"تاريخ|حضار|قرن|تراث|أدب|ثقاف|رواية|متحف", text):
+        return "history"
+    if re.search(r"علم|علوم|تقني|تكنولوج|فضاء|ذكاء|طب|صحة|بيئة", text):
+        return "science"
+    if re.search(r"أمن|جريمة|تحقيق|غموض|لغز|اعتقال|هجوم", text):
+        return "mystery"
+    return "calm"
+
+
 def _keyword(headline: str, n: int = 4) -> str:
     words = re.sub(r"[\u064B-\u0652\u0670«»\":؟?!،,.]", "", headline or "").split()[:n]
     while len(words) > 1 and words[-1] in WEAK:
@@ -92,8 +102,18 @@ def render(script: dict, track: dict, article: dict, voice_wav: str | None, out:
             print("align skipped:", e)
     track["duration"] = round(track["duration"] + END_CARD, 3)
     if voice_wav:
-        audio = lib.mix(lib.mute_tails(track, work), lib.music(track["duration"], work / "pad.wav"),
-                        track["duration"], work / "final_audio.wav")
+        from maqala import sound
+        dur, end_at = track["duration"], track["duration"] - END_CARD
+        try:
+            mood = _mood(f"{article.get('category', '')} {article.get('title', '')}")
+            audio = sound.mix(lib.mute_tails(track, work), sound.music(dur, work / "pad.wav", mood), dur,
+                              work / "final_audio.wav",
+                              effects=sound.sfx(track["scenes"], params, dur, end_at, work / "sfx.wav"),
+                              end_card_at=end_at)
+        except Exception as e:      # effects are a bonus: fall back to voice + plain music
+            print("sound design failed, plain mix:", e)
+            audio = lib.mix(lib.mute_tails(track, work), lib.music(dur, work / "pad.wav"), dur,
+                            work / "final_audio.wav")
     emojis = {p.get("icon") for p in params if p.get("icon")} | {
         it["icon"] for p in params for it in p.get("items", [])} | {"💡", DEFAULT_ICON}
     link = (article.get("url") or "").replace("https://", "").replace("http://", "").rstrip("/")
