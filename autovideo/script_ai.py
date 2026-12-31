@@ -22,7 +22,7 @@ import requests
 API = "https://generativelanguage.googleapis.com/v1beta"
 TYPES = {"hook", "number", "icons", "compare", "steps", "fraction", "quote", "outro"}
 HARAKAT = re.compile(r"[\u064B-\u0652\u0670]")
-WORDS_MIN, WORDS_MAX = 45, 75   # 30-40 s with the user's voice
+WORDS_MIN, WORDS_MAX = 45, 65   # 30-40 s with the user voice + 3 s logo card
 
 PROMPT = """أنت كاتب فيديوهات قصيرة علمية وتاريخية جذابة لموقع «المقالة». اكتب نص فيديو عمودي مدته بين 30 و40 ثانية عن:
 «{topic}»
