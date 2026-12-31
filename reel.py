@@ -80,7 +80,7 @@ def build_video(url: str, *, voice: bool = True, script_file: str | None = None)
         from maqala import editorial
         info = editorial.render(script, track, article, track["audio"] if voice else None, out)
     from maqala import frame
-    frame.apply(str(out))                     # brand story frame (STORY_FRAME=false to skip)
+    frame.apply(str(out))                     # brand story frame (off unless STORY_FRAME=true)
     (work / "render.json").write_text(json.dumps({**info, "voice": track["engine"]}), encoding="utf-8")
     return work
 

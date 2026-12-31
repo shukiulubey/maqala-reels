@@ -14,7 +14,7 @@ WIN_X, WIN_Y, WIN_W, WIN_H = 263, 281, 554, 1002
 def apply(src: str, dst: str | None = None) -> str:
     """Frame src into dst (or replace src). Returns the output path. On any error the
     original video is left untouched, so a framing problem never costs a video."""
-    if os.environ.get("STORY_FRAME", "true").lower() in ("0", "false", "no", "off") or not FRAME.exists():
+    if os.environ.get("STORY_FRAME", "false").lower() in ("0", "false", "no", "off") or not FRAME.exists():
         return src
     dst = dst or src
     w = WIN_H * 1080 // 1920 + 2                     # cover width (~565), centred over the window
