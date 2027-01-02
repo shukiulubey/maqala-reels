@@ -124,7 +124,7 @@ def main() -> int:
     article = (script.get("article") or "").replace("https://", "").replace("http://", "")
     lib.render(HERE / "template.html", script["title"], track, audio, out,
                extra={"icons": icon_svgs(collect_emojis(script)), "tagline": TAGLINE, "endCard": END_CARD,
-                      "article": article or "elmakale.net.sy", "cta": "اقرأ المقال" if article else "تابع المقالة"},
+                      "article": article or "elmakale.net.sy", "category": script.get("category") or "", "cta": "اقرأ المقال" if article else "تابع المقالة"},
                scene_params=params)
     print("done:", out)
     return 0

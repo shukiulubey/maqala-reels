@@ -268,6 +268,13 @@ function frame(t) {
     out += `<rect x="${lerp(-200, 1080, k)}" y="0" width="120" height="1920" fill="${C.light}" opacity="${.35 * (1 - Math.abs(2 * k - 1))}" transform="skewX(-12)"/>`;
   } else out += sceneLayer(t, si);
   out += wave(t, si === S.length - 1 ? 1 : 0);
+  if (D.category) {                          // the video's type, a small tag in the corner
+    const k = back((t - .5) / .6), w = D.category.length * 27 + 120;
+    if (k > 0) out += `<g transform="translate(${1010 - w / 2},140) scale(${k})" ${SH}>
+      <rect x="${-w / 2}" y="-42" width="${w}" height="84" rx="42" fill="${C.cream}" stroke="${C.gold}" stroke-width="5"/>
+      <circle cx="${w / 2 - 34}" cy="0" r="9" fill="${C.gold}"/>
+      ${text(-12, 15, D.category, 44, C.deep, 400)}</g>`;
+  }
   out += `<g opacity=".9">${text(540, 1862, 'المقالة', 44, C.cream, 700, 'Hayyakum')}</g>${text(540, 1905, 'icons: OpenMoji · CC BY-SA 4.0', 15, C.cream, 400, 'Hayyakum', 'direction="ltr" opacity=".45"')}`;
   svg.innerHTML = out;
   captions(t, si);

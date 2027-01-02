@@ -22,6 +22,7 @@ import requests
 API = "https://generativelanguage.googleapis.com/v1beta"
 TYPES = {"hook", "number", "icons", "compare", "steps", "fraction", "quote", "outro"}
 HARAKAT = re.compile(r"[\u064B-\u0652\u0670]")
+CATEGORIES = ("علوم", "تاريخ", "ثقافة", "ترفيه", "صحة", "تقنية", "طبيعة", "فضاء", "اقتصاد", "فن", "رياضة", "غرائب")
 WORDS_MIN, WORDS_MAX = 45, 65   # 30-40 s with the user voice + 3 s logo card
 
 PROMPT = """أنت كاتب فيديوهات قصيرة علمية وتاريخية جذابة لموقع «المقالة». اكتب نص فيديو عمودي مدته بين 30 و40 ثانية عن:
@@ -50,6 +51,7 @@ PROMPT = """أنت كاتب فيديوهات قصيرة علمية وتاريخ�
 
 أعد JSON فقط بهذا الشكل:
 {{"title": "عنوان الفيديو ≤ 6 كلمات بلا تشكيل",
+  "category": "نوع الفيديو، واحد فقط من: علوم، تاريخ، ثقافة، ترفيه، صحة، تقنية، طبيعة، فضاء، اقتصاد، فن، رياضة، غرائب",
   "mood": "calm | mystery | history | science  (مزاج الموسيقى: هادئ، غموض، تاريخ، علوم)",
   "ambience": "none | water | wind | rain | fire | night | space | city  (صوت خلفية خافت يناسب المكان، أو none)",
   "scenes": [{{"type": "hook", "spoken": "…", "heading": "…", "icon": "…"}}, …]}}"""
@@ -107,6 +109,9 @@ def _problems(s: dict) -> list[str]:
 
 def _clean(s: dict) -> dict:
     s["title"] = HARAKAT.sub("", s.get("title") or "")[:60]
+    s["category"] = (s.get("category") or "").strip().lstrip("#")
+    if s["category"] not in CATEGORIES:
+        s["category"] = "ثقافة"
     s["mood"] = s.get("mood") if s.get("mood") in ("calm", "mystery", "history", "science") else "calm"
     s["ambience"] = s.get("ambience") if s.get("ambience") in ("water", "wind", "rain", "fire", "night", "space", "city") else "none"
     for x in s["scenes"]:

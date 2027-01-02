@@ -120,13 +120,15 @@ jobs:
       - name: Send to Telegram
         run: |
           TITLE=$(python -c "import json;print(json.load(open('autovideo/out/script.json',encoding='utf-8'))['title'])")
+          TAG=$(python -c "import json;c=json.load(open('autovideo/out/script.json',encoding='utf-8')).get('category') or '';print(('#'+c.replace(' ','_')+' ') if c else '')")
           read DUR W H < <(python -m maqala.mp4meta autovideo/out/video.mp4)   # Telegram shows 0:00 without these
           ffmpeg -v error -y -ss 2 -i autovideo/out/video.mp4 -frames:v 1 -vf scale=320:-2 -q:v 4 /tmp/thumb.jpg || true
+          CAP="🎬 $TITLE — المقالة"$'\n'"${TAG}#المقالة"
           THUMB=(); [ -s /tmp/thumb.jpg ] && THUMB=(-F thumbnail=attach://thumb -F thumb=@/tmp/thumb.jpg)
           send() {
             curl -s -o /tmp/r.json -w '%{http_code}' --form-string chat_id="$TELEGRAM_CHAT_ID" -F supports_streaming=true \
               -F duration="$DUR" -F width="$W" -F height="$H" "$@" \
-              --form-string caption="🎬 $TITLE — المقالة" -F video=@autovideo/out/video.mp4 \
+              --form-string caption="$CAP" -F video=@autovideo/out/video.mp4 \
               "https://api.telegram.org/bot$TELEGRAM_BOT_TOKEN/sendVideo"
           }
           code=$(send "${THUMB[@]}")

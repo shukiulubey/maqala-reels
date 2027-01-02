@@ -53,6 +53,13 @@ WEAK = {"في", "من", "على", "إلى", "الى", "عن", "مع", "و", "أ�
         "بين", "حول", "عند", "منذ", "ثم", "أن", "إن", "لا", "ما", "حتى", "خلال", "ضد", "نحو"}
 
 
+def category_tag(script: dict, article: dict) -> str:
+    """The section the article sits in on the site (first part of "سياسة > شرق أوسط")."""
+    cat = (script.get("category") or article.get("category") or "").strip()
+    cat = re.split(r"[/،,>|]+", cat)[0].strip()
+    return "" if cat in ("", "عام") else cat[:16]
+
+
 def _mood(text: str) -> str:
     if re.search(r"تاريخ|حضار|قرن|تراث|أدب|ثقاف|رواية|متحف", text):
         return "history"
@@ -131,7 +138,8 @@ def render(script: dict, track: dict, article: dict, voice_wav: str | None, out:
     link = (article.get("url") or "").replace("https://", "").replace("http://", "").rstrip("/")
     lib.render(TEMPLATE, script.get("cover_title") or article.get("title", ""), track, audio, out,
                extra={"icons": automake.icon_svgs(emojis), "tagline": TAGLINE, "endCard": END_CARD,
-                      "article": link or "elmakale.net.sy", "cta": "اقرأ المقال"},
+                      "article": link or "elmakale.net.sy", "cta": "اقرأ المقال",
+                      "category": category_tag(script, article)},
                scene_params=params)
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", "1.9", "-i", str(out), "-frames:v", "1",
                     str(out.with_name("cover.jpg"))], check=False)

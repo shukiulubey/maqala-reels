@@ -126,7 +126,9 @@ def publish(url: str, work: Path) -> str:
     status = "partial" if errors else "published"
     state.upsert(url, status=status, error="\n".join(errors) or None)
     title = script.get("cover_title", "")
-    report = f"🎬 {title}\n{url}\n" + "\n".join(links) + ("\n⚠️ " + "\n⚠️ ".join(errors) if errors else "")
+    from maqala.editorial import category_tag
+    cat = category_tag(script, {})
+    report = f"🎬 {title}\n" + (f"#{cat.replace(' ', '_')}\n" if cat else "") + f"{url}\n" + "\n".join(links) + ("\n⚠️ " + "\n⚠️ ".join(errors) if errors else "")
     notify.send(report, video if not errors else None)
     tags = " ".join("#" + h.lstrip("#").replace(" ", "_") for h in script.get("hashtags", []))
     if not settings.publish_instagram:
