@@ -54,7 +54,14 @@ def build_video(url: str, *, voice: bool = True, script_file: str | None = None)
         log("script")
         script = scriptgen.generate(article)
         (work / "script.json").write_text(json.dumps(script, ensure_ascii=False, indent=1), encoding="utf-8")
-    narr = [s["narration"] for s in script["scenes"]]
+    # editorial style: the closing "اقرأ المقال" card is shown, not read aloud
+    silent_outro = (os.environ.get("REEL_STYLE", "editorial") != "classic"
+                    and script["scenes"] and script["scenes"][-1].get("type") == "outro")
+
+    def spoken(sc):
+        return [s["narration"] for s in (sc["scenes"][:-1] if silent_outro else sc["scenes"])]
+
+    narr = spoken(script)
     engine = settings.tts_engine if voice else "silent"
 
     log("voice", engine)
@@ -65,7 +72,7 @@ def build_video(url: str, *, voice: bool = True, script_file: str | None = None)
         log("too long, asking for a shorter script")
         script = scriptgen.generate(article, "السكربت السابق كان أطول من 60 ثانية. اكتبه في 100 كلمة كحد أقصى.")
         # Shorts and Reels both accept up to 3 minutes now: a slightly long reel beats no reel
-        track = tts.voice_track([s["narration"] for s in script["scenes"]], work, voice=settings.tts_voice,
+        track = tts.voice_track(spoken(script), work, voice=settings.tts_voice,
                                 rate=settings.tts_rate, max_seconds=max(settings.max_seconds, 90), engine=engine,
                                 piper_model=settings.piper_model)
     (work / "script.json").write_text(json.dumps(script, ensure_ascii=False, indent=1), encoding="utf-8")

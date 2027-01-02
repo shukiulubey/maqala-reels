@@ -9,7 +9,7 @@
   svg { position:absolute; inset:0; }
   #cap { position:absolute; left:110px; right:110px; top:1330px; height:200px; display:flex; flex-wrap:wrap;
          justify-content:center; align-content:center; gap:4px 14px; direction:rtl;
-         font-family:'IBM Plex Sans Arabic'; font-weight:600; font-size:50px; line-height:1.45; color:#073A74; }
+         font-family:'Hayyakum'; font-weight:600; font-size:50px; line-height:1.45; color:#073A74; }
   #cap span { padding:0 8px; border-radius:12px; }
   #cap .f { opacity:.3; }
   #cap .n { background:#E9D7B5; }
@@ -29,7 +29,7 @@ const back = x => { x = clamp(x); const c = 1.6; return 1 + (c + 1) * Math.pow(x
 const prog = (t, a, b) => ease((t - a) / Math.max(b - a, 1e-3));
 const lerp = (a, b, k) => a + (b - a) * k;
 const rnd = i => { const x = Math.sin(i * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
-const text = (x, y, s, size, col = C.deep, weight = 800, fam = 'Cairo', extra = '') =>
+const text = (x, y, s, size, col = C.deep, weight = 800, fam = 'Hayyakum', extra = '') =>
   `<text x="${x}" y="${y}" font-family="${fam}" font-weight="${weight}" font-size="${size}" fill="${col}" text-anchor="middle" direction="rtl" ${extra}>${s}</text>`;
 const SH = 'filter="url(#soft)"';
 
@@ -108,7 +108,7 @@ const ART = [
     g += bubbles(540, 1100, t, 10, 380);
     g += cloud(540, lerp(1080, 760, k), lerp(.5, 1.6, k), clamp(k * 2));
     const ky = back((t - s.start - .5) / .6);
-    if (ky > 0) g += `<g transform="translate(540,560) scale(${ky})">${text(0, 0, '1986', 150, C.navy, 900, 'Cairo', 'direction="ltr"')}${text(0, 70, 'الكاميرون', 46, C.sky, 800)}</g>`;
+    if (ky > 0) g += `<g transform="translate(540,560) scale(${ky})">${text(0, 0, '1986', 150, C.navy, 900, 'Hayyakum', 'direction="ltr"')}${text(0, 70, 'الكاميرون', 46, C.sky, 800)}</g>`;
     return g;
   },
   // heavier than air: it flows down into the valley
@@ -120,7 +120,7 @@ const ART = [
       fill="${C.light}" fill-opacity=".7" stroke="${C.sky}" stroke-width="5" stroke-dasharray="18 12"/></g>`;
     const kc = prog(t, s.start + 1.2, s.speech_end - .2), n = Math.round(1746 * kc);
     if (kc > 0) g += `<g ${SH}><rect x="330" y="470" width="420" height="190" rx="40" fill="${C.cream}" stroke="${C.navy}" stroke-width="6"/>
-      ${text(540, 585, n.toLocaleString('en-US'), 110, C.navy, 900, 'Cairo', 'direction="ltr"')}${text(540, 640, 'ضحية', 40, C.sky, 800)}</g>`;
+      ${text(540, 585, n.toLocaleString('en-US'), 110, C.navy, 900, 'Hayyakum', 'direction="ltr"')}${text(540, 640, 'ضحية', 40, C.sky, 800)}</g>`;
     return g;
   },
   // pipes pull the gas out slowly
@@ -149,7 +149,7 @@ const ART = [
       <path d="M-50,-15 L-15,-5 M-50,10 L-15,20 M15,-5 L50,-15 M15,20 L50,10" stroke="${C.sky}" stroke-width="6" stroke-linecap="round"/></g>`;
     if (ka > 0) g += `<g opacity="${ka}">${text(540, 1130, 'اقرأ المقال', 92, C.navy, 900)}
       <g transform="translate(${905 + bob},1100) rotate(180)"><path d="M0,0 L70,0 M40,-30 L70,0 L40,30" fill="none" stroke="${C.gold}" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/></g>
-      ${text(540, 1200, D.article, 34, C.sky, 600, 'IBM Plex Sans Arabic', 'direction="ltr"')}</g>`;
+      ${text(540, 1200, D.article, 34, C.sky, 600, 'Hayyakum', 'direction="ltr"')}</g>`;
     return g + sparkles(t, 70, 6, [180, 560, 900, 1050]);
   },
 ];
@@ -181,8 +181,8 @@ function frame(t) {
   let out = `${DEFS}<rect width="1080" height="1920" fill="${C.cream}"/><rect width="1080" height="1920" fill="url(#geo)" opacity=".05"/>`;
   if (t >= END) {                                            // logo card
     const k = prog(t, END, END + .9), k2 = prog(t, END + .6, END + 1.4);
-    out += wave(t, 1) + `<g opacity="${k}" transform="translate(540,880) scale(${lerp(.92, 1, k)})">${text(0, 0, 'المقالة', 190, C.navy, 700, 'Noto Naskh Arabic')}</g>
-      <g opacity="${k2}"><rect x="${540 - 150 * k2}" y="960" width="${300 * k2}" height="6" rx="3" fill="${C.gold}"/>${text(540, 1050, D.tagline, 54, C.gold, 700, 'IBM Plex Sans Arabic')}</g>`;
+    out += wave(t, 1) + `<g opacity="${k}" transform="translate(540,880) scale(${lerp(.92, 1, k)})">${text(0, 0, 'المقالة', 190, C.navy, 700, 'Hayyakum')}</g>
+      <g opacity="${k2}"><rect x="${540 - 150 * k2}" y="960" width="${300 * k2}" height="6" rx="3" fill="${C.gold}"/>${text(540, 1050, D.tagline, 54, C.gold, 700, 'Hayyakum')}</g>`;
     svg.innerHTML = out; cap.innerHTML = ''; return;
   }
   let si = S.length - 1;
@@ -195,7 +195,7 @@ function frame(t) {
     out += `<rect x="${lerp(-200, 1080, k)}" y="0" width="120" height="1920" fill="${C.light}" opacity="${.35 * (1 - Math.abs(2 * k - 1))}" transform="skewX(-12)"/>`;
   } else out += sceneLayer(t, si);
   out += wave(t, si === S.length - 1 ? 1 : 0);
-  out += `<g opacity=".9">${text(540, 1870, 'المقالة', 44, C.cream, 700, 'Noto Naskh Arabic')}</g>`;
+  out += `<g opacity=".9">${text(540, 1870, 'المقالة', 44, C.cream, 700, 'Hayyakum')}</g>`;
   svg.innerHTML = out;
   captions(t, si);
 }

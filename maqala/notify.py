@@ -29,8 +29,14 @@ def send(text: str, video: str | None = None) -> None:
         return
     chat = settings.tg_chat_id
     if video and os.path.exists(video) and os.path.getsize(video) < 49 * 1024 * 1024:
+        from .mp4meta import meta
+        try:
+            dur, w, h = meta(video)      # Telegram shows 0:00 for bot uploads without these
+        except Exception:
+            dur, w, h = 0, 0, 0
         with open(video, "rb") as f:
-            if _post("sendVideo", 300, data={"chat_id": chat, "caption": text[:1000], "supports_streaming": "true"},
+            if _post("sendVideo", 300, data={"chat_id": chat, "caption": text[:1000], "supports_streaming": "true",
+                                             **({"duration": dur, "width": w, "height": h} if dur else {})},
                      files={"video": f}):
                 return
         with open(video, "rb") as f:

@@ -30,7 +30,8 @@ jobs:
           FILE=$(head -1 main/send.txt | tr -d '\r')
           CAPTION=$(tail -n +2 main/send.txt)
           test -f "previews/$FILE" || { echo "missing previews/$FILE"; exit 1; }
-          code=$(curl -s -o /tmp/r.json -w '%{http_code}' -F chat_id="$CHAT" -F supports_streaming=true \
+          read DUR W H < <(cd main && python3 -m maqala.mp4meta "../previews/$FILE")
+          code=$(curl -s -o /tmp/r.json -w '%{http_code}' -F chat_id="$CHAT" -F supports_streaming=true -F duration="$DUR" -F width="$W" -F height="$H" \
             --form-string caption="$CAPTION" -F video=@"previews/$FILE" "https://api.telegram.org/bot$TG/sendVideo")
           echo "telegram: $code"; head -c 300 /tmp/r.json; echo
           test "$code" = "200"

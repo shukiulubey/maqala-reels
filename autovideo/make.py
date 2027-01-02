@@ -21,8 +21,6 @@ ROOT = HERE.parent
 
 TAGLINE = "حيث المعرفة أجمل"
 END_CARD = 3.0   # seconds of logo card after the last scene
-# the closing line is always the same, so one good take of it is saved and reused (see tts._outro_cache)
-OUTRO_SPOKEN = "تَابِعُوا مَوْقِعَ الْمَقَالَةِ، حَيْثُ الْمَعْرِفَةُ أَجْمَلُ."
 
 VOICES = {
     # reference recording, expressiveness, cfg, temperature
@@ -102,11 +100,14 @@ def main() -> int:
     work = out.parent / "work"
     work.mkdir(parents=True, exist_ok=True)
     voice = not args.silent
-    if script["scenes"] and script["scenes"][-1].get("type") == "outro" and os.environ.get("FIXED_OUTRO", "on") != "off":
-        script["scenes"][-1]["spoken"] = OUTRO_SPOKEN
-    track = lib.make_track([s["spoken"] for s in script["scenes"]], voice, work)
+    from maqala.editorial import add_silent_cta
+    silent_outro = bool(script["scenes"]) and script["scenes"][-1].get("type") == "outro"
+    spoken = [s["spoken"] for s in (script["scenes"][:-1] if silent_outro else script["scenes"])]
+    track = lib.make_track(spoken, voice, work)
     if voice:
         lib.align_to_audio(track)
+    if silent_outro:                 # the closing card is shown, not read aloud
+        add_silent_cta(track)
     track["duration"] = round(track["duration"] + END_CARD, 3)     # logo + tagline at the end
     (out.parent / "track.json").write_text(json.dumps(track, ensure_ascii=False, indent=1), encoding="utf-8")
     print(f"duration {track['duration']:.1f}s, engine {track.get('engine')}")

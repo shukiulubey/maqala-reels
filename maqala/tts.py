@@ -238,7 +238,8 @@ def _chatterbox(texts: list[str], rate_pct: int, work: Path):
             n_words = len([w for w in text.split() if display_word(w)])
             role = "hook" if i == 0 else ("outro" if i == len(texts) - 1 and len(texts) > 2 else "body")
             styled = _styled(settings, role)
-            cached = _outro_cache(spoken, styled) if role == "outro" else None
+            # only a closing line that names the site repeats across videos, so only that is saved
+            cached = _outro_cache(spoken, styled) if role == "outro" and "المقالة" in display_word(text.replace(" ", "_")) else None
             if cached and cached.exists():
                 raw = work / f"voice_{i}.cached.wav"
                 shutil.copy(cached, raw)

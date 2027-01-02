@@ -9,18 +9,16 @@
   svg { position:absolute; inset:0; }
   #cap { position:absolute; left:110px; right:110px; top:1330px; height:200px; display:flex; flex-wrap:wrap;
          justify-content:center; align-content:center; gap:4px 14px; direction:rtl;
-         font-family:'IBM Plex Sans Arabic'; font-weight:600; font-size:50px; line-height:1.45; color:#073A74; }
+         font-family:'Hayyakum'; font-weight:600; font-size:50px; line-height:1.45; color:#073A74; }
   #cap span { padding:0 8px; border-radius:12px; display:inline-block; }
   #cap .f { opacity:.3; }
   #cap .n { background:#E9D7B5; }
   #cap .k { color:#0B4A8F; font-weight:800; box-shadow: inset 0 -12px 0 rgba(217,182,106,.55); }
   #cap .k.n { background:#D9B66A; color:#073A74; box-shadow:none; transform:scale(1.12); }
-  #grain { position:absolute; inset:0; pointer-events:none; opacity:.07; mix-blend-mode:multiply; background-size:256px 256px; }
 </style>
 </head>
 <body>
 <svg id="svg" viewBox="0 0 1080 1920" width="1080" height="1920" xmlns="http://www.w3.org/2000/svg"></svg>
-<div id="grain"></div>
 <div id="cap"></div>
 <script>
 const C = {navy:'#0B4A8F', deep:'#073A74', sky:'#5FA8E0', light:'#A9D3F2', cream:'#FAF8F3', beige:'#E9D7B5', gold:'#D9B66A'};
@@ -33,7 +31,7 @@ const back = x => { x = clamp(x); const c = 1.6; return 1 + (c + 1) * Math.pow(x
 const prog = (t, a, b) => ease((t - a) / Math.max(b - a, 1e-3));
 const lerp = (a, b, k) => a + (b - a) * k;
 const rnd = i => { const x = Math.sin(i * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
-const text = (x, y, s, size, col = C.deep, weight = 800, fam = 'Cairo', extra = '') =>
+const text = (x, y, s, size, col = C.deep, weight = 800, fam = 'Hayyakum', extra = '') =>
   `<text x="${x}" y="${y}" font-family="${fam}" font-weight="${weight}" font-size="${size}" fill="${col}" text-anchor="middle" direction="rtl" ${extra}>${s}</text>`;
 const SH = 'filter="url(#soft)"';
 
@@ -99,7 +97,7 @@ function lines(str, n) {
   if (cur) out.push(cur);
   return out;
 }
-function para(x, y, str, size, n, col = C.deep, weight = 800, fam = 'Cairo', lh = 1.3) {
+function para(x, y, str, size, n, col = C.deep, weight = 800, fam = 'Hayyakum', lh = 1.3) {
   const ls = lines(str, n);
   return ls.map((l, j) => text(x, y + (j - (ls.length - 1) / 2) * size * lh, l, size, col, weight, fam)).join('');
 }
@@ -125,7 +123,7 @@ const LAYOUT = {
       const cur = n * k, dec = (String(n).split('.')[1] || '').length;
       shown = v.replace(/[\d.,]+/, cur.toFixed(dec));
     }
-    g += `<g opacity="${clamp(k * 3)}">${text(540, 960, shown, 190, C.navy, 900, 'Cairo', 'direction="ltr"')}</g>`;
+    g += `<g opacity="${clamp(k * 3)}">${text(540, 960, shown, 190, C.navy, 900, 'Hayyakum', 'direction="ltr"')}</g>`;
     g += `<g opacity="${prog(t, s.start + 1.2, s.start + 1.8)}">${para(540, 1110, s.label, 56, 22)}</g>`;
     return g;
   },
@@ -154,12 +152,12 @@ const LAYOUT = {
       if (hasVals) {
         const h = 260 * clamp(num(P.value) / Math.max(num(L.value), num(R.value), 1e-6)) * prog(t, tt + .3, tt + 1.2);
         g += `<rect x="${x - 80}" y="${1290 - h}" width="160" height="${h}" fill="${col}" stroke="${C.deep}" stroke-width="${SW}"/>`;
-        if (h > 0) g += text(x, 1290 - h - 18, String(P.value), 48, col, 900, 'Cairo', 'direction="ltr"');
+        if (h > 0) g += text(x, 1290 - h - 18, String(P.value), 48, col, 900, 'Hayyakum', 'direction="ltr"');
       }
     });
     if (hasVals) g += `<line x1="110" y1="1290" x2="970" y2="1290" stroke="${C.deep}" stroke-width="${SW}" stroke-linecap="round"/>`;
     const kv = back((t - at(s, 1, 2) + .2) / .5);
-    if (kv > 0) g += `<g transform="translate(540,760) scale(${clamp(kv, 0, 1.1)})"><circle r="56" fill="${C.gold}" stroke="${C.deep}" stroke-width="${SW}"/>${text(0, 18, 'VS', 46, C.deep, 900, 'Cairo', 'direction="ltr"')}</g>`;
+    if (kv > 0) g += `<g transform="translate(540,760) scale(${clamp(kv, 0, 1.1)})"><circle r="56" fill="${C.gold}" stroke="${C.deep}" stroke-width="${SW}"/>${text(0, 18, 'VS', 46, C.deep, 900, 'Hayyakum', 'direction="ltr"')}</g>`;
     return g;
   },
   steps(t, s) {
@@ -197,8 +195,8 @@ const LAYOUT = {
     let g = '';
     g += icon(s.icon, 540, 560, 200, back(lt / .6));
     g += `<g opacity="${k}"><rect x="110" y="700" width="860" height="470" rx="44" fill="${mix(C.cream, C.light, .5)}" stroke="${C.deep}" stroke-width="${SW}"/>
-      ${text(910, 800, '«', 150, C.navy, 700, 'Noto Naskh Arabic')}${para(540, 930, s.text, 64, 20, C.deep, 800)}
-      ${s.by ? text(540, 1130, '— ' + s.by, 44, C.deep, 700, 'IBM Plex Sans Arabic', 'opacity=".75"') : ''}</g>`;
+      ${text(910, 800, '«', 150, C.navy, 700, 'Hayyakum')}${para(540, 930, s.text, 64, 20, C.deep, 800)}
+      ${s.by ? text(540, 1130, '— ' + s.by, 44, C.deep, 700, 'Hayyakum', 'opacity=".75"') : ''}</g>`;
     return g;
   },
   outro(t, s) {   // call to action: pinned highlight + pointing arrow, then the logo card
@@ -212,7 +210,7 @@ const LAYOUT = {
     const cta = D.cta || 'اقرأ المقال', w = cta.length * 25 + 60;
     if (ka > 0) g += `<g opacity="${ka}">${text(540, 1110, cta, 92, C.navy, 900)}
       <g transform="translate(${540 + w + 20 + bob},1080) rotate(180)"><path d="M0,0 L70,0 M40,-30 L70,0 L40,30" fill="none" stroke="${C.gold}" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/></g>
-      ${text(540, 1185, D.article || 'elmakale.net.sy', 34, C.sky, 600, 'IBM Plex Sans Arabic', 'direction="ltr"')}</g>`;
+      ${text(540, 1185, D.article || 'elmakale.net.sy', 34, C.sky, 600, 'Hayyakum', 'direction="ltr"')}</g>`;
     return g + sparkles(t, 70, 6, [180, 540, 900, 1040]);
   },
 };
@@ -256,8 +254,8 @@ function frame(t) {
   let out = `${DEFS}<rect width="1080" height="1920" fill="${C.cream}"/><g transform="translate(${(Math.sin(t * .25) * 18).toFixed(1)},${(-(t * 7) % 180).toFixed(1)})"><rect x="-180" y="0" width="1440" height="2280" fill="url(#geo)" opacity=".05"/></g>`;
   if (t >= END) {                                            // logo card
     const k = prog(t, END, END + .9), k2 = prog(t, END + .6, END + 1.4);
-    out += wave(t, 1) + `<g opacity="${k}" transform="translate(540,880) scale(${lerp(.92, 1, k)})">${text(0, 0, 'المقالة', 190, C.navy, 700, 'Noto Naskh Arabic')}</g>
-      <g opacity="${k2}"><rect x="${540 - 150 * k2}" y="960" width="${300 * k2}" height="6" rx="3" fill="${C.gold}"/>${text(540, 1050, D.tagline, 54, C.gold, 700, 'IBM Plex Sans Arabic')}</g>`;
+    out += wave(t, 1) + `<g opacity="${k}" transform="translate(540,880) scale(${lerp(.92, 1, k)})">${text(0, 0, 'المقالة', 190, C.navy, 700, 'Hayyakum')}</g>
+      <g opacity="${k2}"><rect x="${540 - 150 * k2}" y="960" width="${300 * k2}" height="6" rx="3" fill="${C.gold}"/>${text(540, 1050, D.tagline, 54, C.gold, 700, 'Hayyakum')}</g>`;
     svg.innerHTML = out; cap.innerHTML = ''; return;
   }
   let si = S.length - 1;
@@ -270,18 +268,10 @@ function frame(t) {
     out += `<rect x="${lerp(-200, 1080, k)}" y="0" width="120" height="1920" fill="${C.light}" opacity="${.35 * (1 - Math.abs(2 * k - 1))}" transform="skewX(-12)"/>`;
   } else out += sceneLayer(t, si);
   out += wave(t, si === S.length - 1 ? 1 : 0);
-  out += `<g opacity=".9">${text(540, 1862, 'المقالة', 44, C.cream, 700, 'Noto Naskh Arabic')}</g>${text(540, 1905, 'icons: OpenMoji · CC BY-SA 4.0', 15, C.cream, 400, 'IBM Plex Sans Arabic', 'direction="ltr" opacity=".45"')}`;
+  out += `<g opacity=".9">${text(540, 1862, 'المقالة', 44, C.cream, 700, 'Hayyakum')}</g>${text(540, 1905, 'icons: OpenMoji · CC BY-SA 4.0', 15, C.cream, 400, 'Hayyakum', 'direction="ltr" opacity=".45"')}`;
   svg.innerHTML = out;
   captions(t, si);
 }
-(function grain() {                       // fine paper grain, drawn once
-  const c = document.createElement('canvas'); c.width = c.height = 256;
-  const g = c.getContext('2d'), im = g.createImageData(256, 256);
-  let seed = 9; const r = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-  for (let i = 0; i < im.data.length; i += 4) { const v = 150 + r() * 105; im.data[i] = im.data[i + 1] = im.data[i + 2] = v; im.data[i + 3] = 255; }
-  g.putImageData(im, 0, 0);
-  document.getElementById('grain').style.backgroundImage = `url(${c.toDataURL()})`;
-})();
 window.render = frame;
 frame(0);
 window.READY = true;

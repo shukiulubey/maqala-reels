@@ -133,7 +133,8 @@ def render(html: Path, title: str, track: dict, audio: str | None, out: Path,
     enc = ["ffmpeg", "-v", "error", "-y", "-f", "image2pipe", "-c:v", "mjpeg", "-framerate", str(FPS), "-i", "-"]
     if audio:
         enc += ["-i", audio, "-c:a", "aac", "-b:a", "160k"]
-    enc += ["-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-pix_fmt", "yuv420p",
+    enc += ["-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-maxrate", "2500k", "-bufsize", "5000k",
+            "-pix_fmt", "yuv420p", "-profile:v", "high",
             "-r", str(FPS), "-t", f"{duration:.3f}", "-movflags", "+faststart", str(out)]
     ff = subprocess.Popen(enc, stdin=subprocess.PIPE)
     launch = {"args": ["--font-render-hinting=none"]}

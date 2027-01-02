@@ -16,6 +16,16 @@ ROOT = Path(__file__).resolve().parent.parent
 TEMPLATE = ROOT / "autovideo" / "template.html"
 TAGLINE = "حيث المعرفة أجمل"
 END_CARD = 3.0
+CTA_SECONDS = 2.8   # the "اقرأ المقال" card has no voice: music, a pop and a chime only
+
+
+def add_silent_cta(track: dict, seconds: float = CTA_SECONDS) -> dict:
+    """Append the call-to-action scene with no speech (the closing line is not read aloud)."""
+    last = track["scenes"][-1]
+    start = round(last["end"], 3)
+    track["scenes"].append({"text": "", "start": start, "speech_end": start, "end": round(start + seconds, 3), "words": []})
+    track["duration"] = round(start + seconds, 3)
+    return track
 
 # words in a sentence → a fitting icon; first match wins, so specific words come first
 ICONS = [
@@ -100,6 +110,8 @@ def render(script: dict, track: dict, article: dict, voice_wav: str | None, out:
             lib.align_to_audio(track)
         except Exception as e:       # captions keep their estimated timing
             print("align skipped:", e)
+    if len(track["scenes"]) == len(params) - 1:      # outro not voiced: add it as a silent card
+        add_silent_cta(track)
     track["duration"] = round(track["duration"] + END_CARD, 3)
     if voice_wav:
         from maqala import sound
